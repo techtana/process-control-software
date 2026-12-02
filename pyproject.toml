@@ -4,7 +4,9 @@
 # straight from source, with no install needed.
 
 [tool.pytest.ini_options]
-testpaths = ["contracts/tests", "sim/tests", "modules/control/tests", "tests"]
-pythonpath = ["contracts/src", "sim/src", "modules/control/src", "modules/control"]
+testpaths = ["contracts/tests", "sim/tests", "modules/change/tests", "modules/recipe/tests",
+             "modules/control/tests", "tests"]
+pythonpath = ["contracts/src", "sim/src", "modules/change/src", "modules/recipe/src",
+              "modules/control/src", "modules/control"]
 addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning"]

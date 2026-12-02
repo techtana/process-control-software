@@ -1,7 +1,7 @@
 # Expanding the scope: from R2R control to the production system
 
-**Status:** direction accepted by the owner on 2026-12-01. Step 0 was built
-the same day; steps 1 to 7 are not started. Three decisions at the end are
+**Status:** direction accepted by the owner on 2026-12-01. Steps 0 and 1 were
+built the same day; steps 2 to 7 are not started. Three decisions at the end are
 still open.
 
 ## Why
@@ -62,14 +62,14 @@ its own. Folders marked "built" exist; the rest are planned.
 ```
 contracts/        shared records and master data (built: mfg_contracts)
 modules/
-  recipe/         1
+  recipe/         1   (built: mfg_recipe)
   collection/     2a, 2b
   control/        3   (built: r2r_control, moved here unchanged; online loop to come)
   spc/            4
   fdc/            5
   facility/       6
   workbench/      7   (analysis tools, calculators, AI skills)
-  change/         11
+  change/         11  (built: mfg_change)
 sim/              simulated tool and line (built: mfg_sim)
 tests/            rules that hold across projects (built)
 playbooks/        13, plus the procedures for 8, 9, 10, 12
@@ -81,7 +81,7 @@ docs/
 | Step | Deliverable | Proves |
 |---|---|---|
 | 0 | This map, the shared contracts, the simulated tool. **Done 2026-12-01** | Modules can be built independently |
-| 1 | Recipe management with versions and a change log (1, 11 minimal) | A recipe can be released, sent and rolled back |
+| 1 | Recipe management with versions and a change log (1, 11 minimal). **Done 2026-12-01** | A recipe can be released, sent and rolled back |
 | 2 | Fast-path collection and run tracking (2a) | A measurement is tied to its run and recipe version |
 | 3 | Online R2R loop on the simulated tool (3) | The loop closes: measure, adjust, send |
 | 4 | SPC (4) | Measurement problems are caught |
@@ -109,6 +109,29 @@ Not done in step 0: `r2r_control` does not use the shared records yet (it
 still reads its own `EventTable`), and its docs still sit in the top-level
 `docs/` folder. The first is part of step 3; the second can move when a
 second module brings its own manuals.
+
+## What step 1 delivered
+
+- `mfg_change`: the change log, with fixed steps, a rule that the proposer
+  cannot decide their own change, required reasons for rejection and
+  rollback, and automatic changes under a standing approval.
+- `mfg_recipe`: versioned recipes checked against the tool master data;
+  release, retire and rollback; per-tool adjustments refused beyond approved
+  limits or outside the tool's range; and `dispatch`.
+- Both keep their state as append-only JSON-lines logs and rebuild it on
+  start.
+- An end-to-end test on the simulated line: release, run, release a second
+  version, roll back; then 200 runs of feedback control through both modules
+  with a restart in the middle, where every run traces to an applied change.
+
+Not done in step 1, and needed before a real line:
+
+- A tool adapter. `dispatch` says what a tool should run, but nothing carries
+  it to real equipment.
+- A service between the modules. Today the caller passes the approved change
+  request to recipe management, which trusts it.
+- Users and roles. Names of proposers and approvers are taken as given.
+- Storage for more than one writing process.
 
 ## Decided on 2026-12-01
 

@@ -3,7 +3,7 @@
 ## Unreleased — Scope expands to the production system (2026-12-01)
 
 The repository now holds a modular suite, not one package. `r2r_control`
-itself is unchanged and stays at 0.3.0. 127 tests pass (92 before).
+itself is unchanged and stays at 0.3.0. 169 tests pass (92 before).
 
 ### Added
 - `contracts/`: `mfg_contracts` 0.1.0, the shared records that modules
@@ -13,6 +13,20 @@ itself is unchanged and stays at 0.3.0. 127 tests pass (92 before).
   with a `schema_version`.
 - `sim/`: `mfg_sim` 0.1.0, a simulated tool, measurement station and line
   that emit those records, with injectable faults.
+- `modules/change/`: `mfg_change` 0.1.0, change management. Changes move
+  through proposed, approved or rejected, applied and rolled back; every
+  state is kept. The proposer cannot decide their own change. Automatic
+  changes need a standing approval in force.
+- `modules/recipe/`: `mfg_recipe` 0.1.0, recipe management. Versioned
+  recipes checked against the tool master data, release, retire, rollback,
+  per-tool adjustments inside approved limits, and `dispatch` to say what a
+  tool should run. Every write needs an approved change request for exactly
+  that target, usable once.
+- `mfg_contracts`: `AdjustmentLimits` record, `RecipeVersion.ref`,
+  `ChangeRequest.decision_note`, and the append-only record logs `MemoryLog`
+  and `JsonlLog`.
+- `tests/test_recipe_flow.py`: change management, recipe management and the
+  simulated line together, including a restart from the log files.
 - `tests/test_module_boundaries.py`: projects may import the contracts and
   themselves, nothing else.
 - `docs/reference-design.md` and the
@@ -21,7 +35,7 @@ itself is unchanged and stays at 0.3.0. 127 tests pass (92 before).
 ### Changed
 - **`r2r_control` moved to `modules/control/`** with its tests, example and
   `pyproject.toml`. No code changed. An existing editable install must be
-  redone: `pip install -e contracts -e sim -e "modules/control[test]"`.
+  redone: `pip install -e contracts -e sim -e modules/change -e modules/recipe -e "modules/control[test]"`.
 - The root `pyproject.toml` now only configures pytest for the whole
   repository. The root `README.md` describes the suite; the previous README is
   `modules/control/README.md`.

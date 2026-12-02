@@ -41,6 +41,7 @@ class ChangeRequest(Record):
     decided_by: str | None = None
     decided_at: datetime | None = None
     applied_at: datetime | None = None
+    decision_note: str = ""     # why it was approved, rejected or rolled back
 
     def __post_init__(self) -> None:
         for name in ("change_id", "target_kind", "target_id", "proposed_by"):

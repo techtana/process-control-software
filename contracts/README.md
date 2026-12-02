@@ -14,6 +14,7 @@ Python 3.10 or newer
 | `Lot` | A unit of material that moves through the line together |
 | `RecipeVersion` | One immutable version of a recipe: setpoints, load and unload context, and which sensors to collect |
 | `RecipeAdjustment` | Offsets on top of a recipe version for one tool. This is how process control acts on the line |
+| `AdjustmentLimits` | How far adjustments may move each setpoint of a recipe, as approved by a person |
 | `Run` | One lot processed once on one tool, with the setpoints that were asked for and the setpoints that were applied |
 | `Measurement` | One measured parameter on one lot, with one value per site |
 | `TraceRef` | A pointer to the sensor traces of one run (the samples stay in bulk storage) |
@@ -45,6 +46,14 @@ same = record_from_dict(payload)    # works for any record type
 ```
 
 `from_dict` refuses unknown fields and any layout version other than its own.
+
+## Record logs
+
+Modules keep their state as an append-only log of records, which is also the
+audit trail. `MemoryLog` is for tests. `JsonlLog(path)` writes one JSON record
+per line and forces each write to disk. It reads the file back when opened,
+and stops with an error naming the line if the file is damaged. It assumes one
+writing process per file.
 
 ## Tests
 

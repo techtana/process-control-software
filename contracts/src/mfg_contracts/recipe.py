@@ -59,6 +59,11 @@ class RecipeVersion(Record):
     def key(self) -> tuple[str, int]:
         return (self.recipe_id, self.version)
 
+    @property
+    def ref(self) -> str:
+        """Name of this version as a change-request target, e.g. ``ETCH-A@2``."""
+        return f"{self.recipe_id}@{self.version}"
+
 
 @dataclass(frozen=True, kw_only=True)
 class RecipeAdjustment(Record):
@@ -94,3 +99,31 @@ class RecipeAdjustment(Record):
         require(not unknown,
                 f"adjustment {self.adjustment_id!r} offsets unknown setpoints {unknown}")
         return {k: v + self.offsets.get(k, 0.0) for k, v in recipe.setpoints.items()}
+
+
+@dataclass(frozen=True, kw_only=True)
+class AdjustmentLimits(Record):
+    """How far adjustments may move each setpoint of a recipe.
+
+    These are the limits a person approves in advance. Inside them, process
+    control may adjust without a person reviewing each move. A setpoint that
+    is not listed may not be adjusted at all.
+    """
+
+    recipe_id: str
+    max_offset: Mapping[str, float]
+    created_at: datetime
+    change_id: str
+
+    def __post_init__(self) -> None:
+        require_id(self.recipe_id, "AdjustmentLimits.recipe_id")
+        require_id(self.change_id, "AdjustmentLimits.change_id")
+        self._set("max_offset", frozen_map(self.max_offset, "AdjustmentLimits.max_offset", float))
+        negative = sorted(k for k, v in self.max_offset.items() if v < 0)
+        require(not negative, f"AdjustmentLimits: negative limits for {negative}")
+        self._set("created_at", utc(self.created_at, "AdjustmentLimits.created_at"))
+
+    def violations(self, offsets: Mapping[str, float]) -> dict[str, float]:
+        """Offsets that exceed their limit, by setpoint name."""
+        return {k: v for k, v in offsets.items()
+                if abs(v) > self.max_offset.get(k, 0.0) + 1e-12}

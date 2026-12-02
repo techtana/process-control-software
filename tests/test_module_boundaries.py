@@ -45,6 +45,8 @@ def test_expected_projects_exist():
     assert projects["contracts"] == [CONTRACTS]
     assert projects["sim"] == ["mfg_sim"]
     assert projects["modules/control"] == ["r2r_control"]
+    assert projects["modules/change"] == ["mfg_change"]
+    assert projects["modules/recipe"] == ["mfg_recipe"]
     owners = [pkg for pkgs in projects.values() for pkg in pkgs]
     assert len(owners) == len(set(owners)), "two projects define the same package name"
 

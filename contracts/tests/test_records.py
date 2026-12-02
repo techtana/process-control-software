@@ -5,8 +5,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from mfg_contracts import (RECORD_TYPES, SCHEMA_VERSION, Alarm, ChangeRequest, ChangeStatus,
-                           ContractError, Lot, Measurement, ParameterDef, ParameterKind,
+from mfg_contracts import (RECORD_TYPES, SCHEMA_VERSION, AdjustmentLimits, Alarm, ChangeRequest, ChangeStatus,
+                           ContractError, JsonlLog, Lot, Measurement, MemoryLog, ParameterDef, ParameterKind,
                            RecipeAdjustment, RecipeStatus, RecipeVersion, Run, Severity,
                            ToolDef, TraceRef, record_from_dict)
 
@@ -43,6 +43,8 @@ def one_of_each():
         RecipeAdjustment(adjustment_id="A1", recipe_id="ETCH-A", recipe_version=1, tool_id="T1",
                          offsets={"power": -2.5}, source="control", created_at=T0,
                          change_id="CHG-2"),
+        AdjustmentLimits(recipe_id="ETCH-A", max_offset={"power": 10}, created_at=T0,
+                         change_id="CHG-3"),
         make_run(chamber="A", adjustment_id="A1", context={"load_port": "LP1"}),
         Measurement(measurement_id="M1", lot_id="L1", run_id="R1", parameter="depth",
                     values=(1.0, 1.1, 0.9), unit="nm", measured_at=T0, source_tool_id="MET1"),
@@ -53,7 +55,7 @@ def one_of_each():
         Alarm(alarm_id="AL1", source="spc", severity=Severity.WARNING,
               message="depth above upper control limit", raised_at=T0, tool_id="T1",
               run_id="R1", parameter="depth"),
-        ChangeRequest(change_id="CHG-1", target_kind="recipe", target_id="ETCH-A v1",
+        ChangeRequest(change_id="CHG-1", target_kind="recipe", target_id="ETCH-A@1",
                       summary="Release ETCH-A v1", proposed_by="engineer-1", proposed_at=T0,
                       status=ChangeStatus.APPLIED, decided_by="approver-1",
                       decided_at=T0 + timedelta(hours=1), applied_at=T0 + timedelta(hours=2)),
@@ -198,7 +200,7 @@ def test_tool_definition_lookups_and_limits():
 
 
 def test_alarm_and_trace_rules():
-    alarm = one_of_each()[9]
+    alarm = next(r for r in one_of_each() if isinstance(r, Alarm))
     assert alarm.active
     with pytest.raises(ContractError, match="cleared before"):
         Alarm(alarm_id="A", source="spc", severity="info", message="m", raised_at=T0,
@@ -206,3 +208,45 @@ def test_alarm_and_trace_rules():
     with pytest.raises(ContractError, match="twice"):
         TraceRef(trace_id="TR", run_id="R1", tool_id="T1", sensors=("a", "a"), n_samples=1,
                  sample_period_s=1.0, started_at=T0, uri="u")
+
+
+def test_recipe_ref_names_the_version():
+    assert make_recipe(version=3).ref == "ETCH-A@3"
+
+
+def test_adjustment_limits_flag_offsets_beyond_them():
+    limits = AdjustmentLimits(recipe_id="ETCH-A", max_offset={"power": 10, "pressure": 0},
+                              created_at=T0, change_id="C")
+    assert limits.violations({"power": 10.0, "pressure": 0.0}) == {}
+    assert limits.violations({"power": -10.5, "flow": 0.1}) == {"power": -10.5, "flow": 0.1}
+    with pytest.raises(ContractError, match="negative"):
+        AdjustmentLimits(recipe_id="ETCH-A", max_offset={"power": -1}, created_at=T0,
+                         change_id="C")
+
+
+def test_jsonl_log_survives_reopening_and_keeps_order(tmp_path):
+    path = tmp_path / "nested" / "records.jsonl"
+    records = one_of_each()
+    log = JsonlLog(path)
+    log.append(*records[:4])
+    log.append(records[4])
+    log.append()
+    assert list(log) == records[:5]
+    reopened = JsonlLog(path)
+    assert list(reopened) == records[:5] and len(reopened) == 5
+    reopened.append(*records[5:])
+    assert list(JsonlLog(path)) == records
+    assert len(path.read_text(encoding="utf-8").splitlines()) == len(records)
+
+
+def test_logs_refuse_non_records_and_damaged_files(tmp_path):
+    for log in (MemoryLog(), JsonlLog(tmp_path / "a.jsonl")):
+        with pytest.raises(ContractError, match="only records"):
+            log.append(make_run(), {"record": "Run"})
+        assert len(log) == 0, "a refused group must leave nothing behind"
+    path = tmp_path / "b.jsonl"
+    JsonlLog(path).append(make_run())
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write('{"record": "Run", "run_id": "half')
+    with pytest.raises(ContractError, match="line 2"):
+        JsonlLog(path)

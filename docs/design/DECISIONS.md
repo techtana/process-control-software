@@ -35,6 +35,21 @@ messages.
   first test rather than added later.
 - **Package names `mfg_contracts` and `mfg_sim` are working names** until the
   owner names the suite.
+- **Module state is an append-only log of records.** A change of state is a
+  new record, so the log is the audit trail and state is rebuilt by reading
+  it. Stored as one JSON-lines file per module for now. Rejected for now: a
+  database, until there is more than one writing process.
+- **Recipe management takes the approved change request as an argument** and
+  checks its status, its exact target and that it is unused. It does not call
+  change management, because modules may not import each other.
+- **Automatic changes need a standing approval, itself a change request,** in
+  force only while applied. Rejected: a flag on the controller, which would
+  leave no record of who allowed it.
+- **Adjustments are refused, not trimmed, when beyond limits or range,** and
+  the tool keeps its last accepted adjustment. Trimming would hide a
+  controller that is asking for more than it was approved for.
+- **An adjustment holds offsets from the recipe, not from the previous
+  adjustment,** so a lost or repeated message cannot make offsets add up.
 
 ## 2026-10-26: review follow-up (branch `review-fixes-and-readme`)
 

@@ -1,8 +1,9 @@
 # Installation manual
 
-This manual installs the suite's three Python packages on one machine:
-`mfg_contracts` (shared records), `mfg_sim` (simulated line) and `r2r_control`
-(the process-control module). They are libraries, with no service to run and
+This manual installs the suite's Python packages on one machine:
+`mfg_contracts` (shared records), `mfg_sim` (simulated line), `mfg_change`
+(change management), `mfg_recipe` (recipe management) and `r2r_control`
+(process control). They are libraries, with no service to run and
 no devices to set up.
 
 ## What you need
@@ -51,11 +52,12 @@ no devices to set up.
    extra adds pytest and matplotlib.
 
    ```bash
-   pip install -e contracts -e sim -e "modules/control[test]"
+   pip install -e contracts -e sim -e modules/change -e modules/recipe -e "modules/control[test]"
    ```
 
-   You should see `Successfully installed` with `mfg-contracts-0.1.0`,
-   `mfg-sim-0.1.0` and `r2r-control-0.3.0`. Each package also installs on its
+   You should see `Successfully installed` with `mfg-change-0.1.0`,
+   `mfg-contracts-0.1.0`, `mfg-recipe-0.1.0`, `mfg-sim-0.1.0` and
+   `r2r-control-0.3.0`. Each package also installs on its
    own: for `r2r_control` alone, `pip install -e modules/control` is enough.
    Add `[viz]` if you want the diagnostic figures without the test tools.
 
@@ -65,7 +67,7 @@ no devices to set up.
    pytest
    ```
 
-   You should see `127 passed`, after about 40 seconds. To test one project
+   You should see `169 passed`, after about 40 seconds. To test one project
    only, run `pytest` inside its folder (`modules/control` gives `92 passed`). If any test fails, see
    [Troubleshooting](troubleshooting.md).
 
@@ -97,7 +99,7 @@ git pull
 ```
 
 ```bash
-pip install -e contracts -e sim -e "modules/control[test]"
+pip install -e contracts -e sim -e modules/change -e modules/recipe -e "modules/control[test]"
 ```
 
 If you installed `r2r_control` before 2026-12-01, this step is required: the

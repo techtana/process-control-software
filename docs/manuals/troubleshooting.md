@@ -23,7 +23,7 @@ The first prints `0.3.0`. The second ends with `92 passed`.
 | `UnicodeEncodeError: 'charmap' codec can't encode character` | Windows, with output sent to a file or pipe | Run `python -X utf8 ...`, or set `PYTHONUTF8=1`. |
 | `UnicodeDecodeError` in `test_architecture.py` | An older checkout that reads sources with the Windows code page | Update to this branch, or run `python -X utf8 -m pytest`. |
 | `cannot import name '_imaging' from 'PIL'` in a figure test | A broken Pillow install | `python -m pip install --ignore-installed pillow` |
-| `ModuleNotFoundError: No module named 'r2r_control'` | Package not installed, or the virtual environment is not active | Activate `.venv`, then in the repository root run `pip install -e contracts -e sim -e "modules/control[test]"`. This also happens after updating from a checkout older than 2026-12-01, because the package moved to `modules/control/`. |
+| `ModuleNotFoundError: No module named 'r2r_control'` | Package not installed, or the virtual environment is not active | Activate `.venv`, then in the repository root run `pip install -e contracts -e sim -e modules/change -e modules/recipe -e "modules/control[test]"`. This also happens after updating from a checkout older than 2026-12-01, because the package moved to `modules/control/`. |
 | `EventTable frame missing columns: [...]` | A column name in `EventTable(...)` is not in the table | Check the spelling against `df.columns`. |
 | `recommended and used knob columns must align one-to-one` | The two knob lists have different lengths | List the same knobs, in the same order, in both. |
 | `... has shape (a, b), expected (n_out, n_knob)` | A gain matrix with the wrong orientation | M must be outputs × knobs. |

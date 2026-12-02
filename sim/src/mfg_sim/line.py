@@ -112,7 +112,7 @@ def build_line(seed: int = 0, *, n_setpoint: int = 3, n_out: int = 2, n_incoming
                        parameters=tuple(parameters))
 
     release = ChangeRequest(
-        change_id="CHG-SIM-000001", target_kind="recipe", target_id="SIM-RECIPE v1",
+        change_id="CHG-SIM-000001", target_kind="recipe", target_id="SIM-RECIPE@1",
         summary="Release the baseline recipe for the simulated tool.",
         proposed_by="sim-engineer", proposed_at=EPOCH - timedelta(days=2),
         status=ChangeStatus.APPLIED, decided_by="sim-approver",
