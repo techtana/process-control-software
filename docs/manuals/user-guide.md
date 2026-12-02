@@ -112,7 +112,7 @@ gain was low-confidence, because gain error can create false ones.
 `ExperimentPlanner` proposes experiments for the knobs the data cannot pin
 down. Pass those knobs as `target_features`, and the knob ranges in engineering
 units through `PlannerConfig(knob_bounds=...)`. A person must approve every
-proposal; nothing is run automatically. `examples/walkthrough.py` shows the
+proposal; nothing is run automatically. `modules/control/examples/walkthrough.py` shows the
 call.
 
 ## 7. Simulate and tune
@@ -120,7 +120,7 @@ call.
 `Simulator` runs the loop with and without control and reports Cpk, standard
 deviation, off-target mean, %OOS and the Harris index, with uncertainty bands.
 `ControllerOptimizer` searches the controller settings against it. Both need
-per-output targets and spec limits. `examples/walkthrough.py` shows both.
+per-output targets and spec limits. `modules/control/examples/walkthrough.py` shows both.
 
 ## The whole chain in one call
 

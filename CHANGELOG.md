@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased — Scope expands to the production system (2026-12-01)
+
+The repository now holds a modular suite, not one package. `r2r_control`
+itself is unchanged and stays at 0.3.0. 127 tests pass (92 before).
+
+### Added
+- `contracts/`: `mfg_contracts` 0.1.0, the shared records that modules
+  exchange (tools and parameters, lots, recipes, adjustments, runs,
+  measurements, trace references, alarms, change requests). Standard library
+  only. Records are immutable, validate themselves and round-trip through JSON
+  with a `schema_version`.
+- `sim/`: `mfg_sim` 0.1.0, a simulated tool, measurement station and line
+  that emit those records, with injectable faults.
+- `tests/test_module_boundaries.py`: projects may import the contracts and
+  themselves, nothing else.
+- `docs/reference-design.md` and the
+  [scope plan](docs/design/plans/2026-12-01-production-system-scope.md).
+
+### Changed
+- **`r2r_control` moved to `modules/control/`** with its tests, example and
+  `pyproject.toml`. No code changed. An existing editable install must be
+  redone: `pip install -e contracts -e sim -e "modules/control[test]"`.
+- The root `pyproject.toml` now only configures pytest for the whole
+  repository. The root `README.md` describes the suite; the previous README is
+  `modules/control/README.md`.
+- New packages need Python 3.10 or newer.
+
 ## 0.3.0 — Fixes for the closure known issues (2026-10-24)
 
 Resolves KI-1 to KI-8 and part of KI-9 from the 0.2.0 closure review.

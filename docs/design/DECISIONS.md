@@ -9,6 +9,33 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-01: scope expansion to the production system
+
+- **Expand the repository from R2R control to a modular production-system
+  suite intended to run a real line.** Owner's decision on 2026-12-01. The
+  system map is kept as a standing document,
+  [`docs/reference-design.md`](../reference-design.md). Rejected: a
+  reference design only.
+- **Modules communicate through shared records and can be replaced one at a
+  time,** because business needs differ between sites. Plan:
+  [2026-12-01 scope](plans/2026-12-01-production-system-scope.md).
+- **One installable project per module, in one repository.** `contracts/`,
+  `sim/` and each folder under `modules/` has its own `pyproject.toml`, so a
+  site can install only what it uses. Rejected: one package holding
+  everything, because modules could then import each other unnoticed.
+- **Shared records are frozen dataclasses on the standard library only.**
+  Every module depends on them, so they must not pull in other packages.
+  Rejected: pydantic, for the added dependency.
+- **A measurement that was not taken is not recorded,** and a measurement
+  before any run has no `run_id`; measurements on one lot join on `lot_id`.
+  Rejected: a "pre/post" stage flag, because one step's result is the next
+  step's feedforward input.
+- **The simulated tool refuses unreleased recipes,** and every adjustment
+  needs a change request, so the change-management rule is enforced from the
+  first test rather than added later.
+- **Package names `mfg_contracts` and `mfg_sim` are working names** until the
+  owner names the suite.
+
 ## 2026-10-26: review follow-up (branch `review-fixes-and-readme`)
 
 - **Rebuild the review fixes on top of 0.3.0, and keep only what 0.3.0 does not

@@ -1,12 +1,15 @@
 # Installation manual
 
-This manual installs `r2r_control` on one machine. It is a Python library with
-no service to run and no devices to set up.
+This manual installs the suite's three Python packages on one machine:
+`mfg_contracts` (shared records), `mfg_sim` (simulated line) and `r2r_control`
+(the process-control module). They are libraries, with no service to run and
+no devices to set up.
 
 ## What you need
 
-- Python 3.9 or newer. It was last checked on 2026-10-26 with Python 3.14,
-  numpy 2.5, pandas 3.1 and scipy 1.18.
+- Python 3.10 or newer. It was last checked on 2026-12-01 with Python 3.14,
+  numpy 2.5, pandas 3.0 and scipy 1.18. (`r2r_control` alone still supports
+  Python 3.9.)
 - Git, to clone the repository.
 - About 300 MB of disk space for the Python environment.
 - An internet connection, the first time, to download the dependencies.
@@ -16,7 +19,7 @@ no service to run and no devices to set up.
 1. **Get the code.** Clone the repository and open its folder.
 
    ```bash
-   git clone https://github.com/techtana/process-control-software.git
+   git clone https://github.com/<owner>/process-control-software.git
    ```
 
    ```bash
@@ -44,29 +47,32 @@ no service to run and no devices to set up.
 
    Your prompt should now start with `(.venv)`.
 
-4. **Install the package.** The `[test]` extra adds pytest and matplotlib.
+4. **Install the packages.** Run this in the repository root. The `[test]`
+   extra adds pytest and matplotlib.
 
    ```bash
-   pip install -e ".[test]"
+   pip install -e contracts -e sim -e "modules/control[test]"
    ```
 
-   You should see `Successfully installed ... r2r-control-0.3.0`. If you only
-   need the library, `pip install -e .` is enough. Add `[viz]` if you want the
-   diagnostic figures without the test tools.
+   You should see `Successfully installed` with `mfg-contracts-0.1.0`,
+   `mfg-sim-0.1.0` and `r2r-control-0.3.0`. Each package also installs on its
+   own: for `r2r_control` alone, `pip install -e modules/control` is enough.
+   Add `[viz]` if you want the diagnostic figures without the test tools.
 
-5. **Check the install.** Run the test suite.
+5. **Check the install.** Run the test suite from the repository root.
 
    ```bash
    pytest
    ```
 
-   You should see `92 passed`, after about 30 seconds. If any test fails, see
+   You should see `127 passed`, after about 40 seconds. To test one project
+   only, run `pytest` inside its folder (`modules/control` gives `92 passed`). If any test fails, see
    [Troubleshooting](troubleshooting.md).
 
 6. **Run the walkthrough.**
 
    ```bash
-   python examples/walkthrough.py
+   python modules/control/examples/walkthrough.py
    ```
 
    It prints one section per component and ends with `Done.`
@@ -77,7 +83,7 @@ Reports contain characters such as `≈`. If you send the output to a file or a
 pipe, start Python in UTF-8 mode:
 
 ```bash
-python -X utf8 examples/walkthrough.py
+python -X utf8 modules/control/examples/walkthrough.py
 ```
 
 Or set the environment variable `PYTHONUTF8=1` once for the session.
@@ -91,8 +97,12 @@ git pull
 ```
 
 ```bash
-pip install -e ".[test]"
+pip install -e contracts -e sim -e "modules/control[test]"
 ```
+
+If you installed `r2r_control` before 2026-12-01, this step is required: the
+package moved from `src/` to `modules/control/src/`, and the old install
+points at a folder that no longer exists.
 
 Then run `pytest` again. Read `CHANGELOG.md` for any behaviour changes.
 
