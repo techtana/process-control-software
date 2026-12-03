@@ -3,7 +3,7 @@
 The shared records that the production-system modules exchange. Modules talk
 to each other only through these records.
 
-**Version** 0.2.0 · record layout version 1 · standard library only ·
+**Version** 0.3.0 · record layout version 1 · standard library only ·
 Python 3.10 or newer
 
 ## The records
@@ -28,6 +28,8 @@ Python 3.10 or newer
 | `MaterialUse` | A run used some of a material lot (links product to supplier) |
 | `QualityDisposition` | Accept, hold or reject for a material lot or a product lot, with reasons |
 | `Complaint` | A customer complaint or return naming product lots |
+| `UserAccount` | One version of a person's account: display name, roles, active, and the change that made it |
+| `AccessDenied` | An action refused for lack of permission: who, what, on what, why |
 
 ## Rules the records enforce
 

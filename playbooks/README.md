@@ -19,8 +19,12 @@ proves it was done.
 
 ## Roles
 
-A site maps these roles to people; one person may hold several, but the
-proposer and the approver of one change must differ (**enforced**).
+A site maps these roles to people as accounts; one person may hold several,
+but the proposer and the approver of one change must differ (**enforced**).
+The runtime refuses any action the person's roles do not allow, and records
+the refusal (**enforced**). The default role names and permissions are in
+`modules/access/src/mfg_access/control.py`; a site may supply its own
+`Policy`.
 
 | Role | Owns |
 |---|---|
@@ -33,6 +37,33 @@ proposer and the approver of one change must differ (**enforced**).
 | Facility engineer | Facility assets, their monitoring limits, facility tickets |
 | Operations lead | Daily review of holds, alarms, tickets and pending changes |
 | Resource owner | Budget, tool-time and material allocation each period |
+
+### Default permissions
+
+| Role (account role name) | May |
+|---|---|
+| Process engineer (`process_engineer`) | Draft recipes; propose and apply recipe, adjustment-limit and control-limit changes; propose procedures; release holds |
+| Equipment engineer (`equipment_engineer`) | Propose and apply anomaly-model fits; propose procedures; release holds |
+| Technician (`technician`) | Release holds |
+| Process control engineer (`process_control_engineer`) | Propose and apply standing approvals and adjustment limits; attach controllers |
+| Change approver (`change_approver`) | Approve or reject recipe, limit, model, standing-approval and procedure changes |
+| Facility engineer (`facility_engineer`) | Propose procedures |
+| Quality engineer (`quality_engineer`) | Propose procedures |
+| Operations lead (`operations_lead`) | Approve and apply procedure changes; release holds |
+| Administrator (`admin`) | Propose, approve and apply account changes only |
+
+### Account changes
+
+1. A new site starts with `site.access.bootstrap({...})`: at least two
+   administrators, because nobody approves their own proposal. Keep three.
+2. Every new account, role change or deactivation is a `user_access` change
+   request targeting the user ID: one administrator proposes, another
+   approves, then it is applied with `site.change_account` (**enforced**).
+3. Nobody decides or applies a change to their own account (**enforced**).
+4. When someone leaves or changes job, deactivate or change their account the
+   same day. Their past actions stay attributed to them.
+5. Monthly, the operations lead reviews the accounts and the recorded
+   refusals (`AccessDenied` in the site's `access.jsonl`).
 
 ## Daily operations review
 

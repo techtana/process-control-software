@@ -15,7 +15,7 @@ pytest
 ```
 
 The first prints `0.1.0 0.3.0`. The second, in the repository root, ends with
-`236 passed`.
+`247 passed`.
 
 ## Problems
 
@@ -30,7 +30,10 @@ The first prints `0.1.0 0.3.0`. The second, in the repository root, ends with
 | `RecipeError: change ... is for recipe 'X@2', not recipe 'X@1'` | The change request names a different target | Raise a change whose `target_id` names exactly what you are doing (see the change-management playbook). |
 | `RecipeError: ... exceeds the approved limits` | An adjustment moves a setpoint further than its adjustment limits | Expected protection. Widen the limits through a change, or release a new recipe version. |
 | `ToolOnHold` from `process_next` | A critical SPC or anomaly alarm held the tool | Follow the alarm-response playbook; a person releases the hold with a note. |
-| `HoldError: ... is a system` | A hold release was attempted under a system name (`spc`, `fdc`, ...) | Release under a person's name. |
+| `AccessError: '<user>' lacks '<permission>'` | The account's roles do not allow that action | Ask an administrator for the role through a `user_access` change, or ask someone who holds it. The refusal is recorded. |
+| `AccessError: ... has no account` or `... is deactivated` | The user ID is unknown or switched off (system names such as `fdc` never have accounts) | Use a person's active account. |
+| `SiteError: a change to an account cannot be decided by its own user` | You tried to approve a change to your own account | Another administrator must decide it. |
+| `AccessError: bootstrap needs at least two administrators` | A new site was started with one administrator | Bootstrap with two or more. |
 | Anomaly alarms saying a run "was not judged" | Setpoints moved outside the anomaly model's baseline | Collect a new baseline and refit the model (`fdc_model` change). |
 | `Site.status()` shows held records | Collection received measurements or runs whose lot or run has not arrived | Check the equipment adapter delivers lots and runs; held records are accepted when they arrive. |
 | `ContractError: ... line N is not a valid record` on start | A site log file is damaged at that line | Restore the file from backup. Do not delete lines by hand: the logs are the audit trail. |

@@ -10,7 +10,8 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Proprietary" }
 dependencies = [
-    "mfg-contracts>=0.2.0",
+    "mfg-contracts>=0.3.0",
+    "mfg-access>=0.1.0",
     "mfg-change>=0.1.0",
     "mfg-recipe>=0.1.0",
     "mfg-collection>=0.1.0",
@@ -31,4 +32,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Run from this folder without installing: every project this one imports.
+pythonpath = ["src", "../contracts/src", "../sim/src", "../modules/access/src", "../modules/change/src", "../modules/recipe/src", "../modules/collection/src", "../modules/traces/src", "../modules/spc/src", "../modules/fdc/src", "../modules/facility/src", "../modules/maintenance/src", "../modules/control/src"]
 addopts = "-q"

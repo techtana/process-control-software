@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased — Users and roles (2026-12-02)
+
+247 tests pass (236 before).
+
+### Added
+- `modules/access/` (`mfg_access`): accounts, roles, the default policy,
+  permission checks with recorded refusals, account changes under
+  `user_access` change requests, bootstrap of the first administrators.
+- `mfg_contracts` 0.3.0: `UserAccount`, `AccessDenied`.
+- Runtime: `propose_change`, `approve_change`, `reject_change`,
+  `apply_change`, `roll_back_change`, `change_account`, `draft_recipe`.
+- Playbooks: default permissions and the account-change procedure.
+
+### Changed (breaking for runtime callers)
+- Every people-facing runtime method takes the acting user's ID first:
+  `release_recipe`, `rollback_recipe`, `retire_recipe`,
+  `set_adjustment_limits`, `set_control_limits`, `fit_fdc`,
+  `attach_controller`, and `release_hold(actor, hold_id, note=...)`.
+- `runtime/pyproject.toml` can run its tests from its own folder without an
+  install.
+
 ## Unreleased — Steps 2 to 7: the rest of the suite (2026-12-02)
 
 236 tests pass (169 before).

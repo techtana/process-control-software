@@ -7,7 +7,7 @@ playbooks for the people who run it.
 **Status** first complete build, as of 2026-12-02. Every module in the
 [reference design](docs/reference-design.md) has a first version and runs end
 to end on a simulated line. Nothing has run on real equipment yet, and there
-is no service, user interface or sign-in. **License** proprietary.
+is no service, user interface or sign-in screen. **License** proprietary.
 
 ## Summary
 
@@ -22,8 +22,9 @@ of shared records, so a site can use, replace or adjust each one on its own.
 
 | Path | Package | What it does |
 |---|---|---|
-| [`contracts/`](contracts/README.md) | `mfg_contracts` 0.2.0 | The shared records and the append-only record logs |
+| [`contracts/`](contracts/README.md) | `mfg_contracts` 0.3.0 | The shared records and the append-only record logs |
 | [`modules/recipe/`](modules/recipe/README.md) | `mfg_recipe` | Recipe versions, release, rollback, adjustments inside approved limits |
+| [`modules/access/`](modules/access/README.md) | `mfg_access` | Accounts, roles and permission checks; refusals recorded |
 | [`modules/change/`](modules/change/README.md) | `mfg_change` | Change requests: proposed, decided, applied, rolled back; standing approvals for automatic changes |
 | [`modules/collection/`](modules/collection/README.md) | `mfg_collection` | Fast path: runs, lots and measurements, joined, de-duplicated and pushed to subscribers |
 | [`modules/traces/`](modules/traces/README.md) | `mfg_traces` | Bulk path: storage for sensor traces |
@@ -64,9 +65,10 @@ Unversioned packages above are at 0.1.0.
  quality: incoming material, lot release, genealogy, complaints — from the stored records
 ```
 
-The runtime is the only code that knows every module. It looks up each change
-request in the change log before acting, so a change cannot be faked by
-handing a module a record.
+The runtime is the only code that knows every module. It checks that the
+person acting has an active account with the right role, and looks up each
+change request in the change log before acting, so neither a change nor a
+name can be faked by handing a module a record.
 
 ## Quick start
 
@@ -80,7 +82,7 @@ You need Python 3.10 or newer and Git.
    pip install -r requirements-dev.txt
    ```
 
-3. Run every test. All 236 should pass, in about 40 s:
+3. Run every test. All 247 should pass, in about a minute:
 
    ```bash
    pytest
@@ -95,6 +97,9 @@ You need Python 3.10 or newer and Git.
 - **Modules talk through shared records, never by importing each other.**
   Only the runtime imports modules. `tests/test_module_boundaries.py`
   enforces it.
+- **People act only within their roles.** Accounts and roles are themselves
+  approved changes; nobody decides a change to their own account, and
+  administrators hold no process rights.
 - **Every change to the line is an approved change request,** used once.
   Automatic adjustments need a standing approval and stay inside limits a
   person approved.
@@ -111,8 +116,10 @@ You need Python 3.10 or newer and Git.
   interface (SECS/GEM, OPC UA); `SimEquipment` shows what one must do.
 - **Libraries, not a service.** A site calls `Site.tick` and
   `Site.process_next` from its own loop. No scheduler, API or user interface.
-- **No sign-in or roles.** Names are taken as given; only "proposer cannot
-  approve" and "systems cannot release holds" are checked.
+- **No authentication yet.** Roles and permissions are enforced, but the
+  caller passes the user ID; the service that signs people in (through the
+  site's single sign-on) is not built. Until it is, the library must not be
+  reachable by anyone but that service.
 - **Single-process storage.** One JSON-lines file per module and `.npy`
   files for traces, with one writer. Fine for a pilot, not for a large line.
 - **Simulation only.** All thresholds and results come from the simulated
@@ -127,7 +134,8 @@ You need Python 3.10 or newer and Git.
 
 1. Pick the first real tool interface and write its adapter (open decision).
 2. Run a pilot on one tool with control off, then on, using the playbooks.
-3. Users and roles, then a service with an API and a simple operator screen.
+3. A service with sign-in, an API and a simple operator screen (users and
+   roles are done).
 4. Storage for several writers (a database) once the pilot proves the records.
 5. The control toolkit's own list: back-test on real data, fix the
    gain-mismatch bias.

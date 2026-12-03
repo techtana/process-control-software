@@ -9,6 +9,30 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-02: users and roles
+
+- **Permissions are checked in the runtime, not in the modules.** Modules
+  stay role-agnostic and replaceable; the runtime checks every person's
+  action against `mfg_access` and records refusals as `AccessDenied`.
+  Recorded in the scope plan, "Before a real line", item 2.
+- **The library does not authenticate.** The caller (the future service,
+  behind single sign-on) passes an already-authenticated user ID. Rejected:
+  storing passwords, which the suite should never hold.
+- **Account changes are `user_access` change requests;** nobody decides or
+  applies a change to their own account, and administrators hold no process
+  rights.
+- **Bootstrap needs at least two administrators,** found while writing the
+  tests: with one, no account could ever be added, because nobody approves
+  their own proposal.
+- **Facility readings need no account.** They are a data feed, not a
+  person's action. (The plan had an `ingest_facility` permission; dropped.)
+- **System names cannot be accounts,** so a system can never release a hold
+  or approve a change under its own name.
+- **The runtime's people-facing methods take `actor` first.** This breaks
+  the 0.1.0 runtime call signatures (`release_hold(by=...)` is now
+  `release_hold(actor, ...)`).
+- **Interface for the first real tool: not decided** (asked 2026-12-02).
+
 ## 2026-12-02: steps 2 to 7 of the scope plan
 
 - **A runtime project is the only code that imports modules.** It looks up

@@ -4,9 +4,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from mfg_contracts import (CertificateValue, Complaint, ContractError, ControlLimits, Decision,
+from mfg_contracts import (AccessDenied, CertificateValue, Complaint, ContractError, ControlLimits, Decision,
                            FacilityReading, Hold, MaterialLot, MaterialUse, QualityDisposition,
-                           Ticket, TicketStatus)
+                           Ticket, TicketStatus, UserAccount)
 
 T0 = datetime(2026, 1, 1, 8, 0, tzinfo=timezone.utc)
 
@@ -32,6 +32,10 @@ def more_records():
                            decided_by="qe-1", decided_at=T0),
         Complaint(complaint_id="CP1", customer_id="CUST1", product_id="P1", lot_ids=("L1",),
                   description="parametric failures", received_at=T0),
+        UserAccount(user_id="u1", display_name="Engineer One", roles=("process_engineer",),
+                    changed_at=T0, change_id="BOOTSTRAP"),
+        AccessDenied(actor="u1", action="approve:recipe", target="CHG-1",
+                     reason="no permission", at=T0),
     ]
 
 
@@ -80,3 +84,15 @@ def test_quality_records_rules():
     with pytest.raises(ContractError, match="positive"):
         MaterialLot(material_lot_id="M", material_id="m", supplier_id="s", received_at=T0,
                     quantity=0)
+
+
+def test_account_roles_are_sorted_and_checked():
+    acct = UserAccount(user_id="u1", display_name="U", roles=("b", "a", "a"), changed_at=T0,
+                       change_id="C1")
+    assert acct.roles == ("a", "b") and acct.active
+    with pytest.raises(ContractError, match="display_name"):
+        UserAccount(user_id="u1", display_name=" ", changed_at=T0, change_id="C1")
+    with pytest.raises(ContractError, match="True or False"):
+        UserAccount(user_id="u1", display_name="U", active=1, changed_at=T0, change_id="C1")
+    with pytest.raises(ContractError, match="reason"):
+        AccessDenied(actor="u1", action="x", reason="", at=T0)

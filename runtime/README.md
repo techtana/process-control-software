@@ -10,10 +10,16 @@ or user interface yet
 
 ## What it does
 
-- **Looks up change requests instead of trusting them.** People act by change
-  ID (`release_recipe`, `rollback_recipe`, `set_adjustment_limits`,
-  `set_control_limits`, `fit_fdc`). The runtime fetches the change from the
-  change log, checks it is approved, carries it out and marks it applied.
+- **Checks who is acting.** Every action a person takes starts with their
+  user ID (`actor`). The runtime refuses it unless the account is active and
+  its roles grant that permission (`mfg_access`), and records the refusal.
+- **Looks up change requests instead of trusting them.** People raise and
+  decide changes through the runtime (`propose_change`, `approve_change`,
+  `reject_change`) and carry them out by change ID (`release_recipe`,
+  `rollback_recipe`, `set_adjustment_limits`, `set_control_limits`, `fit_fdc`,
+  `apply_change`, `roll_back_change`, `change_account`). The runtime fetches
+  the change from the change log, checks it is approved, carries it out and
+  marks it applied.
 - **Closes the loop.** Equipment records go to collection, which pushes them
   to SPC, anomaly detection and the controllers. Before each run the
   controller's recommendation becomes an automatic change and an adjustment,
@@ -34,7 +40,12 @@ from mfg_sim import build_line
 
 setup = build_line(seed=0)
 site = Site("data/site", [setup.tool], equipment=[SimEquipment(setup.line)])
-# ... draft and release a recipe, set limits, approve control (see playbooks)
+site.access.bootstrap({"admin-1": "Admin One", "admin-2": "Admin Two"})
+# admins add accounts through user_access changes (site.change_account);
+# then, e.g.:
+# c = site.propose_change("eng-1", target_kind="recipe", target_id="PROC-A@1", ...)
+# site.approve_change("approver-1", c.change_id)
+# site.release_recipe("eng-1", "PROC-A", 1, c.change_id)
 site.tick()                                  # collect what equipment reported
 site.process_next("SIM-TOOL-01", "PROC-A")   # run the next lot
 site.status()                                # holds, tickets, pending changes, alarms
@@ -55,4 +66,5 @@ Write a class with the `Equipment` methods (`next_lot`, `process`, `poll`,
 - Single-threaded: `tick` and `process_next` must not run at the same time.
 - Controllers are not stored; re-attach them on start (their estimate is
   rebuilt). Anomaly models are rebuilt from stored traces.
-- No sign-in: names of people are taken as given.
+- No sign-in of its own: the caller must pass a user ID it has already
+  authenticated. Do not expose the library to anything but that service.

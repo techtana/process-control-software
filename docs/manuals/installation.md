@@ -54,8 +54,8 @@ service to run and no devices to set up.
    pip install -r requirements-dev.txt
    ```
 
-   You should see `Successfully installed` with fifteen packages, among them
-   `mfg-contracts-0.2.0`, `mfg-runtime-0.1.0` and `r2r-control-0.3.0`. Each
+   You should see `Successfully installed` with sixteen packages, among them
+   `mfg-contracts-0.3.0`, `mfg-runtime-0.1.0` and `r2r-control-0.3.0`. Each
    package also installs on its own, with only what it needs: for example
    `pip install -e contracts -e modules/spc`. For `r2r_control` alone,
    `pip install -e modules/control` is enough; add `[online]` for the online
@@ -67,7 +67,7 @@ service to run and no devices to set up.
    pytest
    ```
 
-   You should see `236 passed`, after about 40 seconds. To test one project
+   You should see `247 passed`, after about a minute. To test one project
    only, run `pytest` inside its folder (`modules/control` gives `99 passed`). If any test fails, see
    [Troubleshooting](troubleshooting.md).
 

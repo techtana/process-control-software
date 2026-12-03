@@ -2,6 +2,7 @@
 # with test tools. From the repository root: pip install -r requirements-dev.txt
 -e ./contracts
 -e ./sim
+-e ./modules/access
 -e ./modules/change
 -e ./modules/recipe
 -e ./modules/collection

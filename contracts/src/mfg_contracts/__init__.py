@@ -6,6 +6,7 @@ Python standard library.
 """
 
 from ._base import SCHEMA_VERSION, ContractError, Record
+from .access import AccessDenied, UserAccount
 from .alarm import Alarm, Severity
 from .change import ChangeRequest, ChangeStatus
 from .data import Measurement, TraceRef
@@ -17,13 +18,14 @@ from .recipe import AdjustmentLimits, RecipeAdjustment, RecipeStatus, RecipeVers
 from .run import Run
 from .store import JsonlLog, MemoryLog
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 #: Every record type by name, for decoding stored or received records.
 RECORD_TYPES = {cls.__name__: cls for cls in (
-    AdjustmentLimits, Alarm, CertificateValue, ChangeRequest, Complaint, ControlLimits,
+    AccessDenied, AdjustmentLimits, Alarm, CertificateValue, ChangeRequest, Complaint, ControlLimits,
     FacilityReading, Hold, Lot, MaterialLot, MaterialUse, Measurement, ParameterDef,
-    QualityDisposition, RecipeAdjustment, RecipeVersion, Run, Ticket, ToolDef, TraceRef)}
+    QualityDisposition, RecipeAdjustment, RecipeVersion, Run, Ticket, ToolDef, TraceRef,
+    UserAccount)}
 
 
 def record_from_dict(data):
@@ -41,4 +43,4 @@ __all__ = ["SCHEMA_VERSION", "ContractError", "Record", "RECORD_TYPES", "record_
            "CertificateValue", "Complaint", "Decision", "MaterialLot", "MaterialUse",
            "QualityDisposition",
            "AdjustmentLimits", "RecipeAdjustment", "RecipeStatus", "RecipeVersion", "Run",
-           "JsonlLog", "MemoryLog"]
+           "JsonlLog", "MemoryLog", "AccessDenied", "UserAccount"]

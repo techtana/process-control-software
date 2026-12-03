@@ -50,7 +50,7 @@ def test_expected_projects_exist():
     assert projects["modules/change"] == ["mfg_change"]
     assert projects["modules/recipe"] == ["mfg_recipe"]
     assert projects["runtime"] == ["mfg_runtime"]
-    for name in ("collection", "traces", "spc", "fdc", "facility", "maintenance", "quality",
+    for name in ("access", "collection", "traces", "spc", "fdc", "facility", "maintenance", "quality",
                  "resources", "workbench"):
         assert projects[f"modules/{name}"] == [f"mfg_{name}"], name
     owners = [pkg for pkgs in projects.values() for pkg in pkgs]

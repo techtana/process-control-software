@@ -5,10 +5,12 @@ from datetime import timedelta
 import numpy as np
 import pytest
 
+from mfg_access import USER_ACCESS_KIND, AccessError
 from mfg_change import STANDING_KIND, standing_target
-from mfg_contracts import ChangeStatus, FacilityReading, ParameterDef, Severity, ToolDef
+from mfg_contracts import (AccessDenied, ChangeStatus, FacilityReading, JsonlLog,
+                           ParameterDef, Severity, ToolDef)
 from mfg_recipe import ADJUSTMENT_KIND, LIMITS_KIND, RECIPE_KIND, RecipeError
-from mfg_runtime import FDC_MODEL_KIND, HoldError, SimEquipment, Site, SiteError, ToolOnHold
+from mfg_runtime import FDC_MODEL_KIND, SimEquipment, Site, SiteError, ToolOnHold
 from mfg_sim import EPOCH, Fault, build_line
 from mfg_spc import LIMITS_KIND as CHART_KIND, estimate_limits
 from r2r_control.online import ControllerConfig
@@ -32,26 +34,45 @@ def build(folder, faults=(), clock=None, seed=41):
         ParameterDef(name="pressure", kind="sensor", lower=-500, upper=-100),))
     site = Site(folder, [setup.tool], equipment=[SimEquipment(setup.line)],
                 facility_assets=[exhaust], clock=clock)
+    staff(site)
     return site, setup, clock
 
 
+STAFF = {"eng-1": ("process_engineer", "process_control_engineer", "equipment_engineer"),
+         "approver-1": ("change_approver",),
+         "technician-1": ("technician",)}
+
+
+def add_account(site, user_id, roles, **kw):
+    """An account change, proposed by one admin, approved by the other."""
+    c = site.propose_change("admin-1", target_kind=USER_ACCESS_KIND, target_id=user_id,
+                            summary=f"Account for {user_id}")
+    site.approve_change("admin-2", c.change_id)
+    return site.change_account("admin-1", c.change_id, roles=roles, **kw)
+
+
+def staff(site):
+    site.access.bootstrap({"admin-1": "Admin One", "admin-2": "Admin Two"})
+    for user_id, roles in STAFF.items():
+        add_account(site, user_id, roles, display_name=user_id)
+
+
 def approved(site, kind, target, summary="test change"):
-    c = site.changes.propose(target_kind=kind, target_id=target, summary=summary,
-                             proposed_by="engineer-1")
-    return site.changes.approve(c.change_id, by="approver-1").change_id
+    c = site.propose_change("eng-1", target_kind=kind, target_id=target, summary=summary)
+    return site.approve_change("approver-1", c.change_id).change_id
 
 
 def commission(site, setup):
     """What engineers do once: release the recipe, set limits, allow control."""
     plant = setup.plant
-    site.recipes.create_draft(recipe_id=RECIPE, tool_type=setup.tool.tool_type,
-                              setpoints=dict(setup.recipe.setpoints), created_by="engineer-1",
-                              collection=setup.recipe.collection)
-    site.release_recipe(RECIPE, 1, approved(site, RECIPE_KIND, f"{RECIPE}@1"))
-    site.set_adjustment_limits(RECIPE, {s: 3.0 for s in plant.setpoints},
+    site.draft_recipe("eng-1", recipe_id=RECIPE, tool_type=setup.tool.tool_type,
+                      setpoints=dict(setup.recipe.setpoints),
+                      collection=setup.recipe.collection)
+    site.release_recipe("eng-1", RECIPE, 1, approved(site, RECIPE_KIND, f"{RECIPE}@1"))
+    site.set_adjustment_limits("eng-1", RECIPE, {s: 3.0 for s in plant.setpoints},
                                approved(site, LIMITS_KIND, RECIPE))
     standing = approved(site, STANDING_KIND, standing_target(ADJUSTMENT_KIND, "control"))
-    site.changes.mark_applied(standing)
+    site.apply_change("eng-1", standing)
     return standing
 
 
@@ -75,20 +96,20 @@ def test_a_commissioned_site_controls_detects_holds_and_restarts(tmp_path):
     site, setup, clock = build(tmp_path, faults=[fault])
     tool = setup.tool.tool_id
     commission(site, setup)
-    site.attach_controller(tool, RECIPE, config(setup.plant))
+    site.attach_controller("eng-1", tool, RECIPE, config(setup.plant))
 
     i = run(site, clock, tool, 60, 0)
     # SPC limits from the controlled baseline, approved as a change
     y0 = [m.mean for m in site.collection.measurements(parameter="y0")]
     center, sigma = estimate_limits(y0)
-    site.set_control_limits(approved(site, CHART_KIND, "Y0-T1"), parameter="y0",
+    site.set_control_limits("eng-1", approved(site, CHART_KIND, "Y0-T1"), parameter="y0",
                             tool_id=tool, center=center, sigma=sigma, rules=("beyond_3s",))
     # anomaly model from the first 60 runs' traces
     n = site.fdc.baseline_size(tool, RECIPE)
     assert n == 59                         # the last run's trace is not in yet
     with pytest.raises(SiteError, match="must be fdc_model"):
-        site.fit_fdc(tool, RECIPE, approved(site, FDC_MODEL_KIND, f"{tool}|{RECIPE}|10"))
-    site.fit_fdc(tool, RECIPE, approved(site, FDC_MODEL_KIND, f"{tool}|{RECIPE}|{n}"))
+        site.fit_fdc("eng-1", tool, RECIPE, approved(site, FDC_MODEL_KIND, f"{tool}|{RECIPE}|10"))
+    site.fit_fdc("eng-1", tool, RECIPE, approved(site, FDC_MODEL_KIND, f"{tool}|{RECIPE}|{n}"))
 
     i = run(site, clock, tool, 90, i)                    # healthy, controlled
     assert site.holds.active() == ()
@@ -108,9 +129,12 @@ def test_a_commissioned_site_controls_detects_holds_and_restarts(tmp_path):
     assert fdc_alarms[-1].severity is Severity.CRITICAL and "s1." in fdc_alarms[-1].message
     ticket = site.tickets.open_tickets(tool)[0]
     assert ticket.priority == 1 and ticket.opened_by == "fdc"
-    with pytest.raises(HoldError, match="only a person"):
-        site.release_hold(hold.hold_id, by="fdc", note="auto")
-    site.release_hold(hold.hold_id, by="technician-1", note="sensor s1 inspected")
+    with pytest.raises(AccessError, match="has no account"):
+        site.release_hold("fdc", hold.hold_id, note="auto")
+    with pytest.raises(AccessError, match="lacks 'release_hold'"):
+        site.release_hold("approver-1", hold.hold_id, note="looks fine")
+    site.release_hold("technician-1", hold.hold_id, note="sensor s1 inspected")
+    assert site.holds.all()[0].released_by == "technician-1"
 
     # every run so far traces to an applied automatic change
     changes = {c.target_id: c for c in site.changes.all()}
@@ -127,34 +151,34 @@ def test_a_commissioned_site_controls_detects_holds_and_restarts(tmp_path):
     assert again.spc.points("Y0-T1") == site.spc.points("Y0-T1")
     assert len(again.alarms()) == len(site.alarms())
     assert again.status()["holds"] == status["holds"] == []
-    ctrl = again.attach_controller(tool, RECIPE, config(setup.plant))
+    ctrl = again.attach_controller("eng-1", tool, RECIPE, config(setup.plant))
     assert ctrl.observed == site.controllers[(tool, RECIPE)].observed
     assert ctrl.estimator.d_hat == pytest.approx(site.controllers[(tool, RECIPE)].estimator.d_hat)
 
 
 def test_change_requests_are_looked_up_not_trusted(tmp_path):
     site, setup, _ = build(tmp_path)
-    site.recipes.create_draft(recipe_id=RECIPE, tool_type=setup.tool.tool_type,
-                              setpoints=dict(setup.recipe.setpoints), created_by="engineer-1")
-    proposed = site.changes.propose(target_kind=RECIPE_KIND, target_id=f"{RECIPE}@1",
-                                    summary="s", proposed_by="engineer-1")
+    site.draft_recipe("eng-1", recipe_id=RECIPE, tool_type=setup.tool.tool_type,
+                      setpoints=dict(setup.recipe.setpoints))
+    proposed = site.propose_change("eng-1", target_kind=RECIPE_KIND,
+                                   target_id=f"{RECIPE}@1", summary="s")
     with pytest.raises(SiteError, match="must be approved"):
-        site.release_recipe(RECIPE, 1, proposed.change_id)
+        site.release_recipe("eng-1", RECIPE, 1, proposed.change_id)
     wrong = approved(site, RECIPE_KIND, f"{RECIPE}@2")
     with pytest.raises(RecipeError, match="not recipe"):
-        site.release_recipe(RECIPE, 1, wrong)
+        site.release_recipe("eng-1", RECIPE, 1, wrong)
     assert site.changes.get(wrong).status is ChangeStatus.APPROVED, "a failed action applies nothing"
     with pytest.raises(Exception, match="no change"):
-        site.release_recipe(RECIPE, 1, "CHG-999999")
+        site.release_recipe("eng-1", RECIPE, 1, "CHG-999999")
 
 
 def test_without_a_standing_approval_the_controller_does_not_act(tmp_path):
     site, setup, clock = build(tmp_path)
     tool = setup.tool.tool_id
     standing = commission(site, setup)
-    site.attach_controller(tool, RECIPE, config(setup.plant))
+    site.attach_controller("eng-1", tool, RECIPE, config(setup.plant))
     run(site, clock, tool, 5, 0)
-    site.changes.mark_rolled_back(standing, note="controller under review")
+    site.roll_back_change("eng-1", standing, note="controller under review")
     run(site, clock, tool, 5, 5)
     runs = site.collection.runs()
     assert all(r.adjustment_id for r in runs[:5])
@@ -165,7 +189,7 @@ def test_spc_critical_alarm_holds_the_tool(tmp_path):
     site, setup, clock = build(tmp_path, faults=[Fault(start_run=40, output_shift={"y1": 25.0})])
     tool = setup.tool.tool_id
     commission(site, setup)
-    site.set_control_limits(approved(site, CHART_KIND, "Y1"), parameter="y1",
+    site.set_control_limits("eng-1", approved(site, CHART_KIND, "Y1"), parameter="y1",
                             center=float(setup.plant.nominal[1]), sigma=2.0,
                             rules=("beyond_3s",))
     with pytest.raises(ToolOnHold):
@@ -185,3 +209,46 @@ def test_facility_alarms_open_tickets_but_never_hold_tools(tmp_path):
     assert site.holds.active() == ()
     silent = site.check_facility(EPOCH + timedelta(minutes=5))
     assert silent and site.tickets.open_tickets("EXH-1")
+
+
+def test_people_can_only_do_what_their_roles_allow(tmp_path):
+    site, setup, _ = build(tmp_path)
+    site.draft_recipe("eng-1", recipe_id=RECIPE, tool_type=setup.tool.tool_type,
+                      setpoints=dict(setup.recipe.setpoints))
+    with pytest.raises(AccessError, match="lacks 'draft_recipe'"):
+        site.draft_recipe("approver-1", recipe_id=RECIPE, tool_type=setup.tool.tool_type,
+                          setpoints=dict(setup.recipe.setpoints))
+    c = site.propose_change("eng-1", target_kind=RECIPE_KIND, target_id=f"{RECIPE}@1",
+                            summary="Release v1")
+    for actor in ("technician-1", "admin-1", "someone"):
+        with pytest.raises(AccessError):
+            site.approve_change(actor, c.change_id)
+    site.approve_change("approver-1", c.change_id)
+    with pytest.raises(AccessError, match="lacks 'apply:recipe'"):
+        site.release_recipe("approver-1", RECIPE, 1, c.change_id)
+    site.release_recipe("eng-1", RECIPE, 1, c.change_id)
+    with pytest.raises(SiteError, match="applied by their own action"):
+        site.apply_change("eng-1", c.change_id)
+
+    denied = [r for r in JsonlLog(tmp_path / "access.jsonl") if isinstance(r, AccessDenied)]
+    assert [(d.actor, d.action) for d in denied] == [
+        ("approver-1", "draft_recipe"), ("technician-1", "approve:recipe"),
+        ("admin-1", "approve:recipe"), ("someone", "approve:recipe"),
+        ("approver-1", "apply:recipe")]
+    assert all(d.target and d.reason for d in denied)
+
+
+def test_account_changes_are_changes_and_deactivation_takes_effect(tmp_path):
+    site, setup, _ = build(tmp_path)
+    c = site.propose_change("admin-1", target_kind=USER_ACCESS_KIND, target_id="admin-2",
+                            summary="Give admin-2 approval rights")
+    with pytest.raises(SiteError, match="its own user"):
+        site.approve_change("admin-2", c.change_id)
+    add_account(site, "approver-1", None, active=False)
+    p = site.propose_change("eng-1", target_kind=RECIPE_KIND, target_id=f"{RECIPE}@1",
+                            summary="s")
+    with pytest.raises(AccessError, match="deactivated"):
+        site.approve_change("approver-1", p.change_id)
+    assert [a.active for a in site.access.history("approver-1")] == [True, False]
+    applied = [x for x in site.changes.all() if x.target_kind == USER_ACCESS_KIND]
+    assert all(x.status is ChangeStatus.APPLIED for x in applied if x.target_id != "admin-2")

@@ -4,9 +4,11 @@ Modules never import each other. This is the one place that knows them all.
 It does four things the modules cannot do alone:
 
 1. **Change control is checked, not trusted.** Every action a person takes
-   names a change request by ID. The runtime fetches it from the change log,
-   hands it to the module that carries it out, and marks it applied. A change
-   request built by hand cannot get past this.
+   names the person (``actor``) and, where it changes the line, a change
+   request by ID. The runtime checks the person's account and permission
+   (``mfg_access``), fetches the change from the change log, hands it to the
+   module that carries it out, and marks it applied. Refusals are recorded. A
+   change request built by hand, or a name typed in, cannot get past this.
 2. **The loop is closed.** Records from equipment go to collection; collection
    pushes them to SPC, anomaly detection and the controllers; controller
    recommendations go back through change management and recipe management
@@ -32,6 +34,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Mapping
 
+from mfg_access import USER_ACCESS_KIND, AccessControl, Policy
 from mfg_change import ChangeLog
 from mfg_collection import Collector
 from mfg_contracts import (Alarm, ChangeStatus, FacilityReading, JsonlLog, Measurement,
@@ -65,7 +68,8 @@ class Site:
                  clock: Callable[[], datetime] = _utc_now,
                  hold_sources: Iterable[str] = ("spc", "fdc"),
                  ticket_sources: Iterable[str] = ("fdc", "facility"),
-                 fdc_persist: int = 2, facility_silent_after_s: float = 60.0) -> None:
+                 fdc_persist: int = 2, facility_silent_after_s: float = 60.0,
+                 policy: Policy | None = None) -> None:
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         self.clock = clock
@@ -76,6 +80,7 @@ class Site:
         def log(name):
             return JsonlLog(self.folder / f"{name}.jsonl")
 
+        self.access = AccessControl(log("access"), policy, clock=clock)
         self.changes = ChangeLog(log("changes"), clock=clock)
         self.recipes = RecipeManager(log("recipes"), self.tools.values(), clock=clock)
         self.collection = Collector(log("collection"))
@@ -98,8 +103,13 @@ class Site:
         self.collection.subscribe(self._on_record)
 
     # =================================================================
-    # Actions people take. Each names an approved change request by ID.
+    # Actions people take. Each names the person (actor); each change to
+    # the line also names an approved change request by ID.
     # =================================================================
+
+    #: Change kinds with no module action of their own: applying one only
+    #: records that it is in force.
+    RECORD_ONLY_KINDS = ("standing_approval", "procedure")
 
     def _change(self, change_id: str):
         change = self.changes.get(change_id)
@@ -107,39 +117,102 @@ class Site:
             raise SiteError(f"change {change_id!r} is {change.status.value}; it must be approved")
         return change
 
-    def release_recipe(self, recipe_id: str, version: int, change_id: str):
-        out = self.recipes.release(recipe_id, version, self._change(change_id))
+    def _applying(self, actor: str, change_id: str):
+        """The approved change, after checking ``actor`` may carry out its kind."""
+        change = self.changes.get(change_id)
+        self.access.check(actor, f"apply:{change.target_kind}", change_id)
+        return self._change(change_id)
+
+    # ----- change requests -----
+
+    def propose_change(self, actor: str, *, target_kind: str, target_id: str, summary: str):
+        self.access.check(actor, f"propose:{target_kind}", target_id)
+        return self.changes.propose(target_kind=target_kind, target_id=target_id,
+                                    summary=summary, proposed_by=actor)
+
+    def approve_change(self, actor: str, change_id: str, note: str = ""):
+        change = self.changes.get(change_id)
+        self._check_decider(actor, change)
+        return self.changes.approve(change_id, by=actor, note=note)
+
+    def reject_change(self, actor: str, change_id: str, note: str):
+        change = self.changes.get(change_id)
+        self._check_decider(actor, change)
+        return self.changes.reject(change_id, by=actor, note=note)
+
+    def _check_decider(self, actor: str, change) -> None:
+        self.access.check(actor, f"approve:{change.target_kind}", change.change_id)
+        if change.target_kind == USER_ACCESS_KIND and change.target_id == actor:
+            reason = "a change to an account cannot be decided by its own user"
+            self.access.deny(actor, f"approve:{USER_ACCESS_KIND}", change.change_id, reason)
+            raise SiteError(reason)
+
+    def apply_change(self, actor: str, change_id: str):
+        """Mark a standing approval or procedure change as in force."""
+        change = self.changes.get(change_id)
+        if change.target_kind not in self.RECORD_ONLY_KINDS:
+            raise SiteError(f"{change.target_kind} changes are applied by their own action, "
+                            "e.g. release_recipe or set_control_limits")
+        self._applying(actor, change_id)
+        return self.changes.mark_applied(change_id)
+
+    def roll_back_change(self, actor: str, change_id: str, note: str):
+        """Record that an applied change is no longer in force (e.g. withdraw a
+        standing approval). Undoing a recipe is ``rollback_recipe``."""
+        change = self.changes.get(change_id)
+        self.access.check(actor, f"apply:{change.target_kind}", change_id)
+        return self.changes.mark_rolled_back(change_id, note=note)
+
+    def change_account(self, actor: str, change_id: str, *, display_name: str | None = None,
+                       roles: Iterable[str] | None = None, active: bool | None = None):
+        """Create or update the account a ``user_access`` change targets."""
+        change = self._applying(actor, change_id)
+        out = self.access.apply_account_change(user_id=change.target_id, change=change,
+                                               display_name=display_name, roles=roles,
+                                               active=active)
+        self.changes.mark_applied(change_id)
+        return out
+
+    # ----- recipes, limits, models, controllers, holds -----
+
+    def draft_recipe(self, actor: str, **draft):
+        """Create the next draft version of a recipe. A draft cannot run."""
+        self.access.check(actor, "draft_recipe", draft.get("recipe_id", ""))
+        return self.recipes.create_draft(created_by=actor, **draft)
+
+    def release_recipe(self, actor: str, recipe_id: str, version: int, change_id: str):
+        out = self.recipes.release(recipe_id, version, self._applying(actor, change_id))
         self.changes.mark_applied(change_id)
         self._rebase(recipe_id)
         return out
 
-    def rollback_recipe(self, recipe_id: str, change_id: str):
-        out = self.recipes.rollback(recipe_id, self._change(change_id))
+    def rollback_recipe(self, actor: str, recipe_id: str, change_id: str):
+        out = self.recipes.rollback(recipe_id, self._applying(actor, change_id))
         self.changes.mark_applied(change_id)
         self._rebase(recipe_id)
         return out
 
-    def retire_recipe(self, recipe_id: str, change_id: str):
-        out = self.recipes.retire(recipe_id, self._change(change_id))
+    def retire_recipe(self, actor: str, recipe_id: str, change_id: str):
+        out = self.recipes.retire(recipe_id, self._applying(actor, change_id))
         self.changes.mark_applied(change_id)
         return out
 
-    def set_adjustment_limits(self, recipe_id: str, max_offset: Mapping[str, float],
-                              change_id: str):
-        out = self.recipes.set_limits(recipe_id, max_offset, self._change(change_id))
+    def set_adjustment_limits(self, actor: str, recipe_id: str,
+                              max_offset: Mapping[str, float], change_id: str):
+        out = self.recipes.set_limits(recipe_id, max_offset, self._applying(actor, change_id))
         self.changes.mark_applied(change_id)
         self._rebase(recipe_id)
         return out
 
-    def set_control_limits(self, change_id: str, **limits):
+    def set_control_limits(self, actor: str, change_id: str, **limits):
         """Approve SPC limits. The chart ID is the change request's target."""
-        change = self._change(change_id)
+        change = self._applying(actor, change_id)
         out = self.spc.set_limits(chart_id=change.target_id, change=change, **limits)
         self.changes.mark_applied(change_id)
         self._replay_chart()
         return out
 
-    def fit_fdc(self, tool_id: str, recipe_id: str, change_id: str):
+    def fit_fdc(self, actor: str, tool_id: str, recipe_id: str, change_id: str):
         """Fit the anomaly model from the baseline collected so far.
 
         The change request's target must be ``<tool>|<recipe>|<n>`` where n is
@@ -147,7 +220,7 @@ class Site:
         runs the model was built from.
         """
         n = self.fdc.baseline_size(tool_id, recipe_id)
-        change = self._change(change_id)
+        change = self._applying(actor, change_id)
         expected = f"{tool_id}|{recipe_id}|{n}"
         if (change.target_kind, change.target_id) != (FDC_MODEL_KIND, expected):
             raise SiteError(f"change {change_id!r} must be {FDC_MODEL_KIND} {expected!r}")
@@ -155,7 +228,7 @@ class Site:
         self.changes.mark_applied(change_id)
         return model
 
-    def attach_controller(self, tool_id: str, recipe_id: str,
+    def attach_controller(self, actor: str, tool_id: str, recipe_id: str,
                           config: ControllerConfig) -> OnlineController:
         """Put a controller on one tool and recipe.
 
@@ -163,6 +236,7 @@ class Site:
         ``control`` is in force. Its estimate is rebuilt from the runs already
         collected.
         """
+        self.access.check(actor, "attach_controller", f"{tool_id}|{recipe_id}")
         recipe = self.recipes.released(recipe_id)
         limits = self.recipes.limits(recipe_id)
         if recipe is None or limits is None:
@@ -174,8 +248,9 @@ class Site:
             self._feed_controller(ctrl, run.run_id)
         return ctrl
 
-    def release_hold(self, hold_id: str, *, by: str, note: str):
-        return self.holds.release(hold_id, by=by, note=note)
+    def release_hold(self, actor: str, hold_id: str, *, note: str):
+        self.access.check(actor, "release_hold", hold_id)
+        return self.holds.release(hold_id, by=actor, note=note)
 
     # =================================================================
     # The automatic loop

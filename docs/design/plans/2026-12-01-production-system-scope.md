@@ -189,10 +189,12 @@ Not done in step 1, and needed before a real line:
 In order of need:
 
 1. A real equipment adapter (needs open decision 1).
-2. Users and roles, so approvals and hold releases are tied to signed-in
-   people with the right to make them.
-3. A service around the runtime: a scheduler for `tick`, an API, and a simple
-   screen for holds, alarms, tickets and pending changes.
+2. Users and roles, so approvals and hold releases are tied to people
+   with the right to make them. **Done 2026-12-02** (`mfg_access` and runtime
+   checks); signing people in is part of item 3.
+3. A service around the runtime: sign-in through the site's single sign-on,
+   a scheduler for `tick`, an API, and a simple screen for holds, alarms,
+   tickets and pending changes.
 4. Storage for several writers and larger volumes (a database for records,
    object storage for traces), with backups.
 5. A pilot on one tool: control off, then on, following the playbooks; then
@@ -209,7 +211,8 @@ In order of need:
 
 ## Open decisions for the owner
 
-1. **Which industry and scale first?** Semiconductor tools speak SECS/GEM;
+1. **Which industry and scale first?** Asked again on 2026-12-02: not
+   decided yet; the suite stays on simulated equipment until it is. Semiconductor tools speak SECS/GEM;
    other industries use OPC UA or vendor interfaces. The contracts stay
    neutral, but the first real tool adapter cannot.
 2. **Name.** `process-control-software` and `r2r_control` no longer describe
