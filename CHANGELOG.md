@@ -1,5 +1,45 @@
 # Changelog
 
+## Unreleased — Steps 2 to 7: the rest of the suite (2026-12-02)
+
+236 tests pass (169 before).
+
+### Added
+- `modules/collection/` (`mfg_collection`): fast-path collector with join
+  checks, duplicate handling, holding of out-of-order records, subscribers.
+- `modules/traces/` (`mfg_traces`): trace storage, one `.npy` file per run.
+- `r2r_control.online`: `OnlineController` (estimator + constrained MPC,
+  feedforward, rebase on a new recipe version) and
+  `event_table_from_records`. New `online` extra.
+- `modules/spc/` (`mfg_spc`): control charts, run rules, specification
+  alarms, limits under change control, capability.
+- `modules/fdc/` (`mfg_fdc`): trace features, setpoint-adjusted PCA model,
+  T² and SPE, unjudged-run detection, persistent-fault escalation.
+- `modules/facility/` (`mfg_facility`): limits with deadband, rate and silence
+  alarms. Not a safety system.
+- `modules/maintenance/` (`mfg_maintenance`): ticket queue with one ticket per
+  problem, escalation, backlog ageing and sinks.
+- `modules/quality/` (`mfg_quality`): incoming inspection, supplier
+  scorecards, sample size, lot release, genealogy, complaint investigation.
+- `modules/resources/` (`mfg_resources`): allocation with mandatory work,
+  team floor and value per cost; order dates.
+- `modules/workbench/` (`mfg_workbench`): run tables, factorial designs,
+  effect fitting, gain and setpoint proposals, sample size, and the
+  `process-experiment` AI skill.
+- `runtime/` (`mfg_runtime`): `Site`, `SimEquipment`, holds.
+- `mfg_contracts` 0.2.0: `ControlLimits`, `Hold`, `Ticket`, `FacilityReading`,
+  `MaterialLot`, `CertificateValue`, `MaterialUse`, `QualityDisposition`,
+  `Complaint`.
+- `playbooks/`: roles and ten procedures.
+- `requirements-dev.txt` and a root `conftest.py`.
+
+### Changed
+- `mfg_sim`: `SimulatedLine.arrive()` announces the next lot and its incoming
+  measurements before it runs; a lot refused by the tool now waits for the
+  next call instead of being skipped.
+- `tests/test_module_boundaries.py` covers the runtime and every new module.
+- Install with `pip install -r requirements-dev.txt`.
+
 ## Unreleased — Scope expands to the production system (2026-12-01)
 
 The repository now holds a modular suite, not one package. `r2r_control`

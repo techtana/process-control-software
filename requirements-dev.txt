@@ -1,0 +1,17 @@
+# Every project in this repository, installed from source in editable mode,
+# with test tools. From the repository root: pip install -r requirements-dev.txt
+-e ./contracts
+-e ./sim
+-e ./modules/change
+-e ./modules/recipe
+-e ./modules/collection
+-e ./modules/traces
+-e ./modules/spc
+-e ./modules/fdc
+-e ./modules/facility
+-e ./modules/maintenance
+-e ./modules/quality
+-e ./modules/resources
+-e ./modules/workbench
+-e ./modules/control[online,test]
+-e ./runtime[test]

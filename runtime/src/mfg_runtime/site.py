@@ -1,0 +1,364 @@
+"""The site runtime: every module wired together around the equipment.
+
+Modules never import each other. This is the one place that knows them all.
+It does four things the modules cannot do alone:
+
+1. **Change control is checked, not trusted.** Every action a person takes
+   names a change request by ID. The runtime fetches it from the change log,
+   hands it to the module that carries it out, and marks it applied. A change
+   request built by hand cannot get past this.
+2. **The loop is closed.** Records from equipment go to collection; collection
+   pushes them to SPC, anomaly detection and the controllers; controller
+   recommendations go back through change management and recipe management
+   to the equipment.
+3. **Alarms are routed.** A critical SPC or anomaly alarm puts the tool on
+   hold. Anomaly and facility warnings and critical alarms open (or escalate)
+   a maintenance ticket. Information alarms are only recorded.
+4. **State survives a restart.** Every module keeps an append-only log in the
+   site folder. On start, chart points, anomaly baselines and models, and
+   controller estimates are rebuilt by replaying stored records.
+
+Recognised change requests (``target_kind`` / ``target_id``), on top of those
+recipe management defines:
+
+    control_limits   <chart_id>
+    fdc_model        <tool_id>|<recipe_id>|<number of baseline runs>
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable, Iterable, Mapping
+
+from mfg_change import ChangeLog
+from mfg_collection import Collector
+from mfg_contracts import (Alarm, ChangeStatus, FacilityReading, JsonlLog, Measurement,
+                           RecipeAdjustment, Record, Severity, ToolDef, TraceRef)
+from mfg_facility import FacilityMonitor
+from mfg_fdc import FdcMonitor
+from mfg_maintenance import TicketQueue
+from mfg_recipe import ADJUSTMENT_KIND, Dispatch, RecipeError, RecipeManager
+from mfg_spc import SpcMonitor
+from mfg_traces import TraceStore
+from r2r_control.online import ControllerConfig, OnlineController
+
+from .equipment import Equipment
+from .holds import HoldBoard, ToolOnHold
+
+CONTROL_SOURCE = "control"
+FDC_MODEL_KIND = "fdc_model"
+
+
+class SiteError(ValueError):
+    pass
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Site:
+    def __init__(self, folder, tools: Iterable[ToolDef], *,
+                 equipment: Iterable[Equipment] = (), facility_assets: Iterable[ToolDef] = (),
+                 clock: Callable[[], datetime] = _utc_now,
+                 hold_sources: Iterable[str] = ("spc", "fdc"),
+                 ticket_sources: Iterable[str] = ("fdc", "facility"),
+                 fdc_persist: int = 2, facility_silent_after_s: float = 60.0) -> None:
+        self.folder = Path(folder)
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.clock = clock
+        self.tools = {t.tool_id: t for t in tools}
+        self.hold_sources = frozenset(hold_sources)
+        self.ticket_sources = frozenset(ticket_sources)
+
+        def log(name):
+            return JsonlLog(self.folder / f"{name}.jsonl")
+
+        self.changes = ChangeLog(log("changes"), clock=clock)
+        self.recipes = RecipeManager(log("recipes"), self.tools.values(), clock=clock)
+        self.collection = Collector(log("collection"))
+        self.traces = TraceStore(self.folder / "traces")
+        self.spc = SpcMonitor(log("spc"), clock=clock)
+        self._alarm_log = log("alarms")
+        self.fdc = FdcMonitor(self._alarm_log, persist=fdc_persist)
+        self.facility = FacilityMonitor(facility_assets, self._alarm_log,
+                                        silent_after_s=facility_silent_after_s)
+        self.tickets = TicketQueue(log("tickets"), clock=clock)
+        self.holds = HoldBoard(log("holds"), clock=clock)
+        self.equipment: dict[str, Equipment] = {e.tool_id: e for e in equipment}
+        unknown = sorted(set(self.equipment) - set(self.tools))
+        if unknown:
+            raise SiteError(f"equipment for tools not in the master data: {unknown}")
+        self.controllers: dict[tuple[str, str], OnlineController] = {}
+        self._observed: set[str] = set()
+        self.events: list[str] = []                 # plain-language log of automatic actions
+        self._replay()
+        self.collection.subscribe(self._on_record)
+
+    # =================================================================
+    # Actions people take. Each names an approved change request by ID.
+    # =================================================================
+
+    def _change(self, change_id: str):
+        change = self.changes.get(change_id)
+        if change.status is not ChangeStatus.APPROVED:
+            raise SiteError(f"change {change_id!r} is {change.status.value}; it must be approved")
+        return change
+
+    def release_recipe(self, recipe_id: str, version: int, change_id: str):
+        out = self.recipes.release(recipe_id, version, self._change(change_id))
+        self.changes.mark_applied(change_id)
+        self._rebase(recipe_id)
+        return out
+
+    def rollback_recipe(self, recipe_id: str, change_id: str):
+        out = self.recipes.rollback(recipe_id, self._change(change_id))
+        self.changes.mark_applied(change_id)
+        self._rebase(recipe_id)
+        return out
+
+    def retire_recipe(self, recipe_id: str, change_id: str):
+        out = self.recipes.retire(recipe_id, self._change(change_id))
+        self.changes.mark_applied(change_id)
+        return out
+
+    def set_adjustment_limits(self, recipe_id: str, max_offset: Mapping[str, float],
+                              change_id: str):
+        out = self.recipes.set_limits(recipe_id, max_offset, self._change(change_id))
+        self.changes.mark_applied(change_id)
+        self._rebase(recipe_id)
+        return out
+
+    def set_control_limits(self, change_id: str, **limits):
+        """Approve SPC limits. The chart ID is the change request's target."""
+        change = self._change(change_id)
+        out = self.spc.set_limits(chart_id=change.target_id, change=change, **limits)
+        self.changes.mark_applied(change_id)
+        self._replay_chart()
+        return out
+
+    def fit_fdc(self, tool_id: str, recipe_id: str, change_id: str):
+        """Fit the anomaly model from the baseline collected so far.
+
+        The change request's target must be ``<tool>|<recipe>|<n>`` where n is
+        the number of baseline runs now collected, so the approver states which
+        runs the model was built from.
+        """
+        n = self.fdc.baseline_size(tool_id, recipe_id)
+        change = self._change(change_id)
+        expected = f"{tool_id}|{recipe_id}|{n}"
+        if (change.target_kind, change.target_id) != (FDC_MODEL_KIND, expected):
+            raise SiteError(f"change {change_id!r} must be {FDC_MODEL_KIND} {expected!r}")
+        model = self.fdc.fit(tool_id, recipe_id)
+        self.changes.mark_applied(change_id)
+        return model
+
+    def attach_controller(self, tool_id: str, recipe_id: str,
+                          config: ControllerConfig) -> OnlineController:
+        """Put a controller on one tool and recipe.
+
+        It only acts while a standing approval for automatic adjustments by
+        ``control`` is in force. Its estimate is rebuilt from the runs already
+        collected.
+        """
+        recipe = self.recipes.released(recipe_id)
+        limits = self.recipes.limits(recipe_id)
+        if recipe is None or limits is None:
+            raise SiteError(f"recipe {recipe_id!r} needs a released version and adjustment "
+                            "limits before a controller can be attached")
+        ctrl = OnlineController(recipe, self.tools[tool_id], limits, config)
+        self.controllers[(tool_id, recipe_id)] = ctrl
+        for run in self.collection.runs(tool_id=tool_id, recipe_id=recipe_id):
+            self._feed_controller(ctrl, run.run_id)
+        return ctrl
+
+    def release_hold(self, hold_id: str, *, by: str, note: str):
+        return self.holds.release(hold_id, by=by, note=note)
+
+    # =================================================================
+    # The automatic loop
+    # =================================================================
+
+    def tick(self, now: datetime | None = None) -> int:
+        """Collect what equipment has reported by ``now``. Returns records accepted."""
+        now = now or self.clock()
+        accepted = 0
+        for eq in self.equipment.values():
+            report = self.collection.ingest(eq.poll(now))
+            accepted += len(report.accepted)
+            for record, reason in report.refused:
+                self._alarm(Alarm(
+                    alarm_id=f"RT-REFUSED-{len(self.events):06d}", source="runtime",
+                    severity=Severity.WARNING, message=f"collection refused a record: {reason}",
+                    raised_at=now, tool_id=eq.tool_id))
+        return accepted
+
+    def process_next(self, tool_id: str, recipe_id: str) -> Dispatch | None:
+        """Run the next waiting lot on a tool. Returns what was dispatched."""
+        if self.holds.active(tool_id):
+            raise ToolOnHold(f"tool {tool_id!r} is on hold: "
+                             + "; ".join(h.reason for h in self.holds.active(tool_id)))
+        eq = self.equipment.get(tool_id)
+        if eq is None:
+            raise SiteError(f"no equipment adapter for tool {tool_id!r}")
+        nxt = eq.next_lot()
+        if nxt is None:
+            return None
+        lot, incoming = nxt
+        self.collection.ingest([lot, *incoming])
+        ctrl = self.controllers.get((tool_id, recipe_id))
+        if ctrl is not None and self.changes.standing_approval(ADJUSTMENT_KIND, CONTROL_SOURCE):
+            rec = ctrl.recommend({m.parameter: m.mean for m in incoming})
+            self._adjust(tool_id, ctrl, rec.offsets)
+        dispatch = self.recipes.dispatch(tool_id, recipe_id)
+        eq.process(dispatch)
+        return dispatch
+
+    def ingest_facility(self, readings: Iterable[FacilityReading]) -> list[Alarm]:
+        out = []
+        for r in readings:
+            for alarm in self.facility.observe(r):
+                out.append(alarm)
+                if alarm.active:
+                    self._react(alarm)
+        return out
+
+    def check_facility(self, now: datetime | None = None) -> list[Alarm]:
+        alarms = self.facility.check_silent(now or self.clock())
+        for a in alarms:
+            self._react(a)
+        return alarms
+
+    # =================================================================
+    # Reading
+    # =================================================================
+
+    def alarms(self) -> tuple[Alarm, ...]:
+        """Every alarm raised at this site, in the order raised."""
+        return tuple(self.spc.alarms) + tuple(r for r in self._alarm_log if isinstance(r, Alarm))
+
+    def status(self) -> dict:
+        return {
+            "holds": [h.hold_id + ": " + h.tool_id + " - " + h.reason for h in self.holds.active()],
+            "open_tickets": len(self.tickets.open_tickets()),
+            "pending_changes": len(self.changes.pending()),
+            "alarms": len(self.alarms()),
+            "held_records": len(self.collection.held()),
+            "subscriber_errors": len(self.collection.subscriber_errors),
+        }
+
+    def records(self) -> list[Record]:
+        """Every stored record at the site, for traceability and audit."""
+        out: list[Record] = []
+        for name in ("changes", "recipes", "collection", "spc", "alarms", "holds", "tickets"):
+            out.extend(JsonlLog(self.folder / f"{name}.jsonl"))
+        return out
+
+    # =================================================================
+    # Internals
+    # =================================================================
+
+    def _adjust(self, tool_id: str, ctrl: OnlineController, offsets: Mapping[str, float]) -> None:
+        recipe = ctrl.recipe
+        change = self.changes.propose_automatic(
+            target_kind=ADJUSTMENT_KIND, target_id=f"ADJ-{len(self.changes.all()) + 1:06d}",
+            summary=f"Feedback adjustment for {tool_id} on {recipe.ref}", source=CONTROL_SOURCE)
+        adj = RecipeAdjustment(adjustment_id=change.target_id, recipe_id=recipe.recipe_id,
+                               recipe_version=recipe.version, tool_id=tool_id, offsets=offsets,
+                               source=CONTROL_SOURCE, created_at=self.clock(),
+                               change_id=change.change_id)
+        try:
+            self.recipes.adjust(adj, change)
+        except RecipeError as exc:
+            # The tool keeps its last accepted adjustment. The change stays
+            # approved but unapplied, which shows in the change log.
+            self._alarm(Alarm(alarm_id=f"CTRL-{change.change_id}", source=CONTROL_SOURCE,
+                              severity=Severity.WARNING, raised_at=self.clock(),
+                              message=f"adjustment refused: {exc}", tool_id=tool_id))
+            return
+        self.changes.mark_applied(change.change_id)
+
+    def _rebase(self, recipe_id: str) -> None:
+        recipe, limits = self.recipes.released(recipe_id), self.recipes.limits(recipe_id)
+        if recipe is None or limits is None:
+            return
+        for (tool_id, rid), ctrl in self.controllers.items():
+            if rid == recipe_id:
+                ctrl.rebase(recipe, limits)
+
+    def _alarm(self, alarm: Alarm) -> None:
+        self._alarm_log.append(alarm)
+        self.events.append(f"alarm {alarm.alarm_id}: {alarm.message}")
+
+    def _react(self, alarm: Alarm) -> None:
+        tool = alarm.tool_id
+        if (alarm.severity is Severity.CRITICAL and alarm.source in self.hold_sources
+                and tool in self.tools and not self.holds.active(tool)):
+            hold = self.holds.place(tool, reason=alarm.message, placed_by=alarm.source,
+                                    alarm_id=alarm.alarm_id)
+            self.events.append(f"{hold.hold_id} placed on {tool} by {alarm.source}")
+        if (alarm.source in self.ticket_sources and tool is not None
+                and alarm.severity is not Severity.INFO):
+            ticket = self.tickets.from_alarm(alarm)
+            self.events.append(f"{ticket.ticket_id} for {tool} (priority {ticket.priority})")
+
+    def _feed_controller(self, ctrl: OnlineController, run_id: str) -> None:
+        if run_id in self._observed:
+            return
+        run = self.collection.run(run_id)
+        meas = self.collection.measurements(run_id=run_id)
+        if not set(ctrl.outputs) <= {m.parameter for m in meas}:
+            return                                   # wait for the rest of the results
+        incoming = {m.parameter: m.mean for m in self.collection.incoming(run.lot_id)}
+        if ctrl.observe(run, meas, incoming):
+            self._observed.add(run_id)
+
+    def _on_record(self, record: Record) -> None:
+        if isinstance(record, Measurement):
+            run = self.collection.run(record.run_id) if record.run_id else None
+            for alarm in self.spc.observe(record, run):
+                self._react(alarm)
+            if run is not None:
+                ctrl = self.controllers.get((run.tool_id, run.recipe_id))
+                if ctrl is not None:
+                    self._feed_controller(ctrl, run.run_id)
+        elif isinstance(record, TraceRef):
+            eq = self.equipment.get(record.tool_id)
+            if eq is None:
+                return
+            samples = eq.samples(record)
+            self.traces.put(record, samples)
+            alarm = self.fdc.observe(self.collection.run(record.run_id), record, samples)
+            if alarm is not None:
+                self._react(alarm)
+
+    def _replay_chart(self) -> None:
+        for record in self.collection.records():
+            if isinstance(record, Measurement):
+                run = self.collection.run(record.run_id) if record.run_id else None
+                self.spc.observe(record, run)
+
+    def _replay(self) -> None:
+        """Rebuild chart points and anomaly models from stored records.
+
+        Alarm IDs are deterministic, so replaying raises nothing new, and no
+        holds or tickets are created during replay.
+        """
+        self._replay_chart()
+        fits = {}
+        for c in self.changes.all(ChangeStatus.APPLIED):
+            if c.target_kind == FDC_MODEL_KIND:
+                tool_id, recipe_id, n = c.target_id.rsplit("|", 2)
+                fits[(tool_id, recipe_id)] = int(n)
+        for record in self.collection.records():
+            if not isinstance(record, TraceRef):
+                continue
+            run = self.collection.run(record.run_id)
+            key = (run.tool_id, run.recipe_id)
+            if key not in fits or self.fdc.is_fitted(*key) or not self.traces.has(record):
+                continue
+            self.fdc.observe(run, record, self.traces.get(record))
+            if self.fdc.baseline_size(*key) == fits[key]:
+                self.fdc.fit(*key)

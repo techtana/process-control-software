@@ -63,7 +63,8 @@ def one_of_each():
 
 
 def test_every_record_type_round_trips_through_json():
-    records = one_of_each()
+    from test_records_ops import more_records
+    records = one_of_each() + more_records()
     assert {type(r).__name__ for r in records} == set(RECORD_TYPES)
     for rec in records:
         payload = json.loads(json.dumps(rec.to_dict()))

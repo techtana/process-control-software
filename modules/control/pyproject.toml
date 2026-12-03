@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 viz = ["matplotlib>=3.6"]
+online = ["mfg-contracts>=0.2.0"]
 test = ["pytest>=7.0", "matplotlib>=3.6"]
 
 [tool.setuptools.packages.find]
@@ -26,6 +27,6 @@ include = ["r2r_control*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "."]
+pythonpath = ["src", ".", "../../contracts/src", "../../sim/src"]
 addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning"]

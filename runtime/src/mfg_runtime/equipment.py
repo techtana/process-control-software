@@ -1,0 +1,76 @@
+"""The interface between the site runtime and equipment.
+
+A real site writes one adapter per tool interface (SECS/GEM, OPC UA, a
+vendor API). The adapter carries a dispatch to the tool and brings back what
+the tool and its metrology report, as shared records. The runtime needs
+nothing else from it.
+
+``SimEquipment`` is the adapter for the simulated line. It releases each
+record only when it would really be available: a run when it ends, a
+measurement when it is measured.
+"""
+
+from __future__ import annotations
+
+import heapq
+import itertools
+from datetime import datetime
+from typing import Protocol
+
+import numpy as np
+
+from mfg_contracts import Lot, Measurement, Record, TraceRef
+from mfg_recipe import Dispatch
+
+
+class Equipment(Protocol):
+    tool_id: str
+
+    def next_lot(self) -> tuple[Lot, tuple[Measurement, ...]] | None:
+        """The lot waiting at the tool and its incoming measurements, or None."""
+
+    def process(self, dispatch: Dispatch) -> None:
+        """Run the waiting lot with the dispatched recipe and setpoints."""
+
+    def poll(self, now: datetime) -> list[Record]:
+        """Records that have become available by ``now``."""
+
+    def samples(self, ref: TraceRef) -> np.ndarray:
+        """Samples behind a trace reference the tool reported."""
+
+
+class SimEquipment:
+    """Adapter for ``mfg_sim.SimulatedLine``."""
+
+    def __init__(self, line) -> None:
+        self.line = line
+        self.tool_id = line.tool.tool.tool_id
+        self._queue: list = []
+        self._order = itertools.count()
+        self.true_outputs: dict[str, dict] = {}       # for tests only
+
+    def _push(self, at: datetime, record: Record) -> None:
+        heapq.heappush(self._queue, (at, next(self._order), record))
+
+    def next_lot(self):
+        return self.line.arrive()
+
+    def process(self, dispatch: Dispatch) -> None:
+        if dispatch.tool_id != self.tool_id:
+            raise ValueError(f"dispatch is for {dispatch.tool_id!r}, not {self.tool_id!r}")
+        step = self.line.run_lot(dispatch.recipe, adjustment=dispatch.adjustment)
+        self.true_outputs[step.run.run_id] = dict(step.true_outputs)
+        self._push(step.run.ended_at, step.run)
+        if step.trace is not None:
+            self._push(step.run.ended_at, step.trace)
+        for m in step.measurements:
+            self._push(m.measured_at, m)
+
+    def poll(self, now: datetime) -> list[Record]:
+        out = []
+        while self._queue and self._queue[0][0] <= now:
+            out.append(heapq.heappop(self._queue)[2])
+        return out
+
+    def samples(self, ref: TraceRef) -> np.ndarray:
+        return self.line.tool.read_trace(ref)

@@ -22,6 +22,19 @@ build that controller from the data they already have:
 
 When the data cannot answer a question, it says so instead of guessing.
 
+## Online control (since the suite's 2026-12 build)
+
+`r2r_control.online` runs on the line between real runs. `OnlineController`
+reuses the toolkit's Kalman estimator and constrained MPC: after each measured
+run it updates its disturbance estimate; before each run it recommends offsets
+that stay inside the approved adjustment limits and the tool's ranges, with
+optional feedforward from the lot's incoming measurements. It reads and
+writes the suite's shared records, so install it with the `online` extra
+(Python 3.10 or newer). `event_table_from_records` turns collected records
+into an `EventTable` for the offline components. The site runtime wires it to
+recipe and change management; see
+[controller commissioning](../../playbooks/controller-commissioning.md).
+
 ## When to use it
 
 Use it for offline engineering analysis of an R2R loop with a handful of knobs

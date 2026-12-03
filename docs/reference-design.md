@@ -2,8 +2,9 @@
 
 The standing map of the production system this repository is growing into:
 the modules, how data moves between them, and the rules that hold everywhere.
-It describes the target, not what is built. For what is built and in what
-order, see the
+As of 2026-12-02 every module has a first version, tested on a simulated
+line; none has run on real equipment. For what is built and what is not, see
+the
 [scope plan](design/plans/2026-12-01-production-system-scope.md).
 
 The suite is meant to run a real line. It is modular: each module can be

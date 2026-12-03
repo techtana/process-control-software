@@ -5,6 +5,8 @@ Modules talk through the shared records, never by importing each other:
 - ``contracts/`` imports no other package in this repository.
 - ``sim/`` imports only the contracts.
 - a module under ``modules/`` imports only the contracts and itself.
+- ``runtime/`` is the composition layer: it may import every module and the
+  simulator. No module may import it.
 
 This is what lets a site replace or adjust one module without touching the
 rest. Packages are found on disk, so a new module is covered automatically.
@@ -19,7 +21,7 @@ CONTRACTS = "mfg_contracts"
 
 def _projects():
     """Map each project folder (relative to the root) to its top-level packages."""
-    folders = [ROOT / "contracts", ROOT / "sim",
+    folders = [ROOT / "contracts", ROOT / "sim", ROOT / "runtime",
                *sorted(p for p in (ROOT / "modules").iterdir() if p.is_dir())]
     out = {}
     for folder in folders:
@@ -47,6 +49,10 @@ def test_expected_projects_exist():
     assert projects["modules/control"] == ["r2r_control"]
     assert projects["modules/change"] == ["mfg_change"]
     assert projects["modules/recipe"] == ["mfg_recipe"]
+    assert projects["runtime"] == ["mfg_runtime"]
+    for name in ("collection", "traces", "spc", "fdc", "facility", "maintenance", "quality",
+                 "resources", "workbench"):
+        assert projects[f"modules/{name}"] == [f"mfg_{name}"], name
     owners = [pkg for pkgs in projects.values() for pkg in pkgs]
     assert len(owners) == len(set(owners)), "two projects define the same package name"
 
@@ -56,7 +62,12 @@ def test_projects_import_only_the_contracts_and_themselves():
     owner = {pkg: folder for folder, pkgs in projects.items() for pkg in pkgs}
     violations = []
     for folder, packages in projects.items():
-        allowed = set(packages) if folder == "contracts" else {CONTRACTS, *packages}
+        if folder == "runtime":
+            allowed = set(owner)
+        elif folder == "contracts":
+            allowed = set(packages)
+        else:
+            allowed = {CONTRACTS, *packages}
         for path in (ROOT / folder / "src").rglob("*.py"):
             for name in _imported_top_level(path):
                 if name in owner and name not in allowed:

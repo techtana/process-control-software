@@ -10,7 +10,7 @@ reasons. The decision log is [DECISIONS.md](DECISIONS.md).
 | 2026-10-24 | [Project closure and 0.3.0 fixes](plans/2026-10-24-project-closure-and-0.3.0.md) | Done; PR #2 |
 | 2026-10-24 | [Future work](plans/2026-10-24-future-work.md) | Proposed |
 | 2026-10-25 | [Code review and review fixes](plans/2026-10-25-code-review-and-fixes.md) | Done 2026-10-26 (one fix dropped) |
-| 2026-12-01 | [Expanding the scope to the production system](plans/2026-12-01-production-system-scope.md) | Direction accepted 2026-12-01; steps 0 and 1 done, steps 2 to 7 not started. Map: [reference design](../reference-design.md) |
+| 2026-12-01 | [Expanding the scope to the production system](plans/2026-12-01-production-system-scope.md) | Direction accepted 2026-12-01; steps 0 and 1 done 2026-12-01, steps 2 to 7 done 2026-12-02 (simulation only). Map: [reference design](../reference-design.md) |
 
 The revised specification that 0.2.0 was built against is not in the
 repository.

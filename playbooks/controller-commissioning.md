@@ -1,0 +1,45 @@
+# Controller commissioning
+
+Turning on automatic run-to-run control for one tool and recipe.
+
+## Before
+
+1. **Gain.** Identify it offline from a DOE (`r2r_control` component 1, or the
+   workbench `gain_from_effects`). Without a DOE the gain is not trustworthy;
+   do not commission.
+2. **Simulate.** Run the offline simulator with the gain off by ±50 % and the
+   measured noise and delay. The controller must still reduce variation in
+   every case.
+3. **Adjustment limits.** Set how far each setpoint may move from the recipe
+   (`adjustment_limits` change). Setpoints left out may not move at all
+   (**enforced**). Start narrow.
+4. **SPC and anomaly detection** are already running on the tool, so a
+   misbehaving controller is caught.
+
+## Turn on
+
+1. Change request `standing_approval` / `adjustment:control`, approved by the
+   process control engineer's approver, and marked applied. Only then does the
+   controller act (**enforced**).
+2. `Site.attach_controller(tool, recipe, ControllerConfig(...))`. It rebuilds
+   its estimate from runs already collected.
+3. Every adjustment is then its own automatic change request, recorded and
+   traceable from the run (**enforced**).
+
+## Watch
+
+For the first two weeks, daily:
+
+- output error versus the open-loop baseline (SPC charts);
+- how often recommendations sit at a limit (`at_limit`) — often means the
+  limits are too tight or the process has drifted beyond what the recipe
+  should handle; it calls for a new recipe version, not wider limits;
+- runs the controller skipped (`OnlineController.skipped`), such as missing
+  measurements;
+- "adjustment refused" control alarms, which should never happen.
+
+## Turn off
+
+Roll back the standing approval with a reason. Automatic changes stop at once
+(**enforced**). The tool keeps its last accepted adjustment; to remove it,
+release the recipe again or release a version without offsets.

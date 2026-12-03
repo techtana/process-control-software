@@ -1,8 +1,9 @@
 # Expanding the scope: from R2R control to the production system
 
 **Status:** direction accepted by the owner on 2026-12-01. Steps 0 and 1 were
-built the same day; steps 2 to 7 are not started. Three decisions at the end are
-still open.
+built on 2026-12-01 and steps 2 to 7 on 2026-12-02, all tested on the
+simulated line only. What a real line still needs is listed under "Before a
+real line". Three decisions at the end are still open.
 
 ## Why
 
@@ -57,24 +58,34 @@ runs and talks to modules 1 and 2a.
 ### Repository layout
 
 Each project has its own `pyproject.toml`, `src/` and `tests/` and installs on
-its own. Folders marked "built" exist; the rest are planned.
+its own. All of these exist.
 
 ```
-contracts/        shared records and master data (built: mfg_contracts)
+contracts/        shared records and master data       mfg_contracts
 modules/
-  recipe/         1   (built: mfg_recipe)
-  collection/     2a, 2b
-  control/        3   (built: r2r_control, moved here unchanged; online loop to come)
-  spc/            4
-  fdc/            5
-  facility/       6
-  workbench/      7   (analysis tools, calculators, AI skills)
-  change/         11  (built: mfg_change)
-sim/              simulated tool and line (built: mfg_sim)
-tests/            rules that hold across projects (built)
+  recipe/         1                                    mfg_recipe
+  collection/     2a fast path                         mfg_collection
+  traces/         2b bulk path                         mfg_traces
+  control/        3   offline toolkit + online loop    r2r_control
+  spc/            4                                    mfg_spc
+  fdc/            5                                    mfg_fdc
+  facility/       6                                    mfg_facility
+  workbench/      7   analysis, DOE, AI skill          mfg_workbench
+  quality/        8, 10                                mfg_quality
+  maintenance/    9   thin, feeds the site's system    mfg_maintenance
+  change/         11                                   mfg_change
+  resources/      12  allocation and order timing      mfg_resources
+runtime/          composition: equipment + modules     mfg_runtime
+sim/              simulated tool and line              mfg_sim
+tests/            rules across projects, end-to-end tests
 playbooks/        13, plus the procedures for 8, 9, 10, 12
 docs/
 ```
+
+The runtime was not in the first layout. It was added because modules may
+not import each other, yet something has to carry a controller's
+recommendation through change and recipe management to the tool, and has to
+look up change requests rather than trust them.
 
 ### Order of work
 
@@ -82,12 +93,12 @@ docs/
 |---|---|---|
 | 0 | This map, the shared contracts, the simulated tool. **Done 2026-12-01** | Modules can be built independently |
 | 1 | Recipe management with versions and a change log (1, 11 minimal). **Done 2026-12-01** | A recipe can be released, sent and rolled back |
-| 2 | Fast-path collection and run tracking (2a) | A measurement is tied to its run and recipe version |
-| 3 | Online R2R loop on the simulated tool (3) | The loop closes: measure, adjust, send |
-| 4 | SPC (4) | Measurement problems are caught |
-| 5 | Bulk path and anomaly detection (2b, 5) | Tool problems are caught |
-| 6 | Workbench (7) and playbooks (13) | Engineers can produce the changes the system applies |
-| 7 | Facility, quality, materials (6, 8, 9, 10, 12) | Playbooks first; software only where a gap remains |
+| 2 | Fast-path collection and run tracking (2a). **Done 2026-12-02** | A measurement is tied to its run and recipe version |
+| 3 | Online R2R loop on the simulated tool (3). **Done 2026-12-02** | The loop closes: measure, adjust, send |
+| 4 | SPC (4). **Done 2026-12-02** | Measurement problems are caught |
+| 5 | Bulk path and anomaly detection (2b, 5). **Done 2026-12-02** | Tool problems are caught |
+| 6 | Workbench (7) and playbooks (13). **Done 2026-12-02** | Engineers can produce the changes the system applies |
+| 7 | Facility, quality, materials (6, 8, 9, 10, 12). **Done 2026-12-02** | Playbooks first; software only where a gap remains |
 
 The 0.3.0 future-work list (back-testing on real data, the gain-mismatch bias)
 still stands and is not replaced by this plan.
@@ -132,6 +143,60 @@ Not done in step 1, and needed before a real line:
   request to recipe management, which trusts it.
 - Users and roles. Names of proposers and approvers are taken as given.
 - Storage for more than one writing process.
+
+## What steps 2 to 7 delivered
+
+- **Collection (2a, 2b):** the collector accepts at-least-once, out-of-order
+  delivery, checks joins, holds records until what they refer to arrives,
+  and pushes accepted records to subscribers. Traces are stored as files,
+  outside the records.
+- **Online control (3):** `r2r_control.online` reuses the toolkit's estimator
+  and MPC, stays inside approved limits, supports feedforward from incoming
+  measurements, and moves its estimate when a new recipe version is
+  released. On the simulated line it removed about two thirds of the
+  open-loop error (the rest is disturbance a run-ahead controller cannot
+  predict), still worked with the gain off by 50 %, and feedforward cut the
+  error to under a third of feedback alone when incoming material mattered.
+- **SPC (4):** charts with Western Electric rules and specification limits,
+  limits under change control, deterministic alarm IDs for replay.
+- **Anomaly detection (5):** per-run trace features, setpoint-adjusted PCA
+  model with T² and SPE, persistence before a critical alarm. Building it
+  found two real problems, both fixed: SPE resting on one or two left-over
+  directions gave 4–12 % false alarms, and runs whose setpoints moved outside
+  the baseline gave readings up to 1,000 times the limit. Such runs are now
+  reported as not judged. On a drifting controlled tool that is 30–40 % of
+  later runs, so baselines must be refreshed.
+- **Runtime:** looks up change requests by ID, holds tools on critical SPC and
+  anomaly alarms, opens tickets from anomaly and facility alarms, and rebuilds
+  state on restart.
+- **Workbench (7):** run tables from records, factorial and fractional
+  designs, effect fitting with covariates, gain for the controller, setpoint
+  proposals, sample sizes, and an AI skill for experiments. On the simulated
+  line a 19-run experiment recovered the gain to within 0.1.
+- **Facility (6), maintenance (9), quality (8, 10), resources (12):**
+  facility limits, rate and silence alarms (not a safety system); one ticket
+  per problem with escalation and a sink to the site's system; incoming
+  inspection, supplier scorecards, lot release, genealogy and complaint
+  containment; budget and tool-time allocation with a team floor, and order
+  timing.
+- **Playbooks (13):** roles, change management, recipe release, controller
+  commissioning, alarm response, maintenance, facility safety boundary,
+  incoming material, outgoing quality and complaints, resources and
+  procurement.
+
+## Before a real line
+
+In order of need:
+
+1. A real equipment adapter (needs open decision 1).
+2. Users and roles, so approvals and hold releases are tied to signed-in
+   people with the right to make them.
+3. A service around the runtime: a scheduler for `tick`, an API, and a simple
+   screen for holds, alarms, tickets and pending changes.
+4. Storage for several writers and larger volumes (a database for records,
+   object storage for traces), with backups.
+5. A pilot on one tool: control off, then on, following the playbooks; then
+   recalibrate thresholds on real data.
 
 ## Decided on 2026-12-01
 

@@ -23,6 +23,7 @@ LAYER_RANK = {
     "metrics": 4,
     "components": 5,
     "pipeline": 6,
+    "online": 7,
 }
 
 

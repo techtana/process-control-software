@@ -1,0 +1,82 @@
+"""Operations and quality records."""
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from mfg_contracts import (CertificateValue, Complaint, ContractError, ControlLimits, Decision,
+                           FacilityReading, Hold, MaterialLot, MaterialUse, QualityDisposition,
+                           Ticket, TicketStatus)
+
+T0 = datetime(2026, 1, 1, 8, 0, tzinfo=timezone.utc)
+
+
+def more_records():
+    return [
+        ControlLimits(chart_id="CH1", parameter="depth", tool_id="T1", center=1.0, sigma=0.1,
+                      lsl=0.5, usl=1.5, rules=("beyond_3s",), created_at=T0, change_id="C1"),
+        Hold(hold_id="H1", tool_id="T1", reason="SPC alarm", placed_by="spc", placed_at=T0,
+             alarm_id="AL1", released_by="tech-1", released_at=T0 + timedelta(hours=1),
+             release_note="probe replaced"),
+        Ticket(ticket_id="TK1", title="Replace probe", asset_id="T1", priority=2,
+               opened_by="fdc", opened_at=T0, status=TicketStatus.DONE,
+               closed_at=T0 + timedelta(hours=2), resolution="replaced"),
+        FacilityReading(asset_id="EXH-1", sensor="pressure", value=-1.2, measured_at=T0,
+                        unit="kPa"),
+        MaterialLot(material_lot_id="ML1", material_id="HF-49", supplier_id="SUP1",
+                    received_at=T0, quantity=20, unit="L"),
+        CertificateValue(material_lot_id="ML1", parameter="assay", value=49.1, issued_at=T0),
+        MaterialUse(run_id="R1", material_lot_id="ML1", quantity=0.5),
+        QualityDisposition(disposition_id="D1", subject_kind="material_lot", subject_id="ML1",
+                           decision=Decision.HOLD, reasons=("assay disagrees with CoA",),
+                           decided_by="qe-1", decided_at=T0),
+        Complaint(complaint_id="CP1", customer_id="CUST1", product_id="P1", lot_ids=("L1",),
+                  description="parametric failures", received_at=T0),
+    ]
+
+
+def test_control_limits_match_their_context():
+    lim = more_records()[0]
+    assert lim.matches("depth", "T1", "ANY")
+    assert not lim.matches("depth", "T2", "ANY")
+    assert not lim.matches("width", "T1", "ANY")
+    with pytest.raises(ContractError, match="positive"):
+        ControlLimits(chart_id="C", parameter="p", center=0, sigma=0, created_at=T0, change_id="C")
+    with pytest.raises(ContractError, match="below usl"):
+        ControlLimits(chart_id="C", parameter="p", center=0, sigma=1, lsl=2, usl=1,
+                      created_at=T0, change_id="C")
+
+
+def test_hold_release_needs_a_person_and_a_note():
+    args = dict(hold_id="H", tool_id="T1", reason="r", placed_by="spc", placed_at=T0)
+    assert Hold(**args).active
+    with pytest.raises(ContractError, match="needs released_by"):
+        Hold(released_at=T0, released_by="tech-1", **args)
+    assert not more_records()[1].active
+
+
+def test_ticket_closing_rules():
+    args = dict(ticket_id="T", title="t", asset_id="A", opened_by="x", opened_at=T0)
+    assert Ticket(priority=4, **args).is_open
+    for p in (0, 5, 1.0):
+        with pytest.raises(ContractError, match="priority"):
+            Ticket(priority=p, **args)
+    with pytest.raises(ContractError, match="closed_at"):
+        Ticket(priority=1, status="done", resolution="x", **args)
+    with pytest.raises(ContractError, match="resolution"):
+        Ticket(priority=1, status="done", closed_at=T0, **args)
+
+
+def test_quality_records_rules():
+    with pytest.raises(ContractError, match="reason"):
+        QualityDisposition(disposition_id="D", subject_kind="product_lot", subject_id="L",
+                           decision="reject", decided_by="q", decided_at=T0)
+    with pytest.raises(ContractError, match="subject_kind"):
+        QualityDisposition(disposition_id="D", subject_kind="tool", subject_id="L",
+                           decision="accept", decided_by="q", decided_at=T0)
+    with pytest.raises(ContractError, match="at least one lot"):
+        Complaint(complaint_id="C", customer_id="X", product_id="P", lot_ids=(),
+                  description="d", received_at=T0)
+    with pytest.raises(ContractError, match="positive"):
+        MaterialLot(material_lot_id="M", material_id="m", supplier_id="s", received_at=T0,
+                    quantity=0)

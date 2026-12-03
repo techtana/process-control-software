@@ -9,6 +9,38 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-02: steps 2 to 7 of the scope plan
+
+- **A runtime project is the only code that imports modules.** It looks up
+  change requests by ID in the change log instead of accepting records, so a
+  change cannot be faked by building one. Rejected: letting modules call each
+  other, which would break replaceability.
+- **Systems may hold a tool; only people may release it,** with a note. SPC
+  and anomaly critical alarms hold; facility alarms never do, because this
+  software is not a safety system.
+- **Anomaly models judge only runs like their baseline.** Runs with setpoints
+  outside it are reported as not judged. Rejected: extrapolating the setpoint
+  correction, which gave readings up to 1,000 times the limit on healthy runs.
+- **T² alone when fewer than three directions are left for SPE,** which
+  otherwise gave 4–12 % false alarms. "max" features are off by default for
+  the same reason.
+- **Anomaly model fits and SPC limits are change requests,** so the baseline
+  behind every alarm is approved and traceable. The fit's `target_id` names
+  the number of baseline runs, so it can be rebuilt on restart.
+- **Information alarms do not open tickets.** Only warnings and critical
+  alarms do.
+- **The online controller lives in `r2r_control.online`,** behind an optional
+  extra, so the offline toolkit still installs on Python 3.9 without the
+  shared records.
+- **The simulated line announces a lot before processing it** (`arrive`), so
+  feedforward can use the lot's incoming measurements before the run.
+- **Tickets, procurement and inventory stay thin.** The ticket queue forwards
+  to the site's system; resources decides allocation and order dates only.
+  This answers open decision 3 provisionally; the owner should confirm.
+- **One root `requirements-dev.txt` and a root `conftest.py`** let the whole
+  repository install and test in one step while each project still installs
+  on its own.
+
 ## 2026-12-01: scope expansion to the production system
 
 - **Expand the repository from R2R control to a modular production-system

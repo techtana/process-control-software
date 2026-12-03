@@ -1,0 +1,153 @@
+"""Operations records: control limits, holds, maintenance tickets, facility readings."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from datetime import datetime
+from enum import Enum
+
+from ._base import Record, require, require_id, utc
+
+
+@dataclass(frozen=True, kw_only=True)
+class ControlLimits(Record):
+    """The approved control chart for one measured parameter in one context.
+
+    ``tool_id`` and ``recipe_id`` narrow the chart; None means "any". ``center``
+    and ``sigma`` set the control limits (center ± 3 sigma). ``lsl`` and ``usl``
+    are the specification limits, if any. ``rules`` names the run rules in
+    force (see the SPC module). Every set of limits names its change request.
+    """
+
+    chart_id: str
+    parameter: str
+    tool_id: str | None = None
+    recipe_id: str | None = None
+    center: float
+    sigma: float
+    lsl: float | None = None
+    usl: float | None = None
+    rules: tuple[str, ...] = ()
+    created_at: datetime
+    change_id: str
+
+    def __post_init__(self) -> None:
+        for name in ("chart_id", "parameter", "change_id"):
+            require_id(getattr(self, name), f"ControlLimits.{name}")
+        for name in ("center", "sigma"):
+            v = getattr(self, name)
+            require(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v),
+                    f"ControlLimits.{name} must be a finite number")
+            self._set(name, float(v))
+        require(self.sigma > 0, "ControlLimits.sigma must be positive")
+        if self.lsl is not None and self.usl is not None:
+            require(self.lsl < self.usl, "ControlLimits: lsl must be below usl")
+        self._set("rules", tuple(self.rules))
+        self._set("created_at", utc(self.created_at, "ControlLimits.created_at"))
+
+    def matches(self, parameter: str, tool_id: str, recipe_id: str) -> bool:
+        return (self.parameter == parameter
+                and self.tool_id in (None, tool_id) and self.recipe_id in (None, recipe_id))
+
+
+@dataclass(frozen=True, kw_only=True)
+class Hold(Record):
+    """A tool stopped from processing until a person releases it.
+
+    A hold is placed by a person or by a module reacting to an alarm. Only a
+    person may release it, with a note. Release is a new copy of the record
+    with ``released_at`` set.
+    """
+
+    hold_id: str
+    tool_id: str
+    reason: str
+    placed_by: str
+    placed_at: datetime
+    alarm_id: str | None = None
+    released_by: str | None = None
+    released_at: datetime | None = None
+    release_note: str = ""
+
+    def __post_init__(self) -> None:
+        for name in ("hold_id", "tool_id", "placed_by"):
+            require_id(getattr(self, name), f"Hold.{name}")
+        require(isinstance(self.reason, str) and bool(self.reason.strip()),
+                "Hold.reason must not be empty")
+        self._set("placed_at", utc(self.placed_at, "Hold.placed_at"))
+        if self.released_at is not None:
+            self._set("released_at", utc(self.released_at, "Hold.released_at"))
+            require(self.released_at >= self.placed_at, f"hold {self.hold_id!r} released before placed")
+            require(self.released_by is not None and bool(self.release_note.strip()),
+                    f"hold {self.hold_id!r}: a release needs released_by and a note")
+
+    @property
+    def active(self) -> bool:
+        return self.released_at is None
+
+
+class TicketStatus(str, Enum):
+    OPEN = "open"
+    IN_PROGRESS = "in_progress"
+    DONE = "done"
+    CANCELLED = "cancelled"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Ticket(Record):
+    """A piece of maintenance or repair work on a tool or facility asset.
+
+    ``priority`` runs from 1 (most urgent) to 4.
+    """
+
+    ticket_id: str
+    title: str
+    asset_id: str
+    priority: int
+    opened_by: str
+    opened_at: datetime
+    status: TicketStatus = TicketStatus.OPEN
+    source_alarm_id: str | None = None
+    assignee: str | None = None
+    closed_at: datetime | None = None
+    resolution: str = ""
+
+    def __post_init__(self) -> None:
+        for name in ("ticket_id", "asset_id", "opened_by"):
+            require_id(getattr(self, name), f"Ticket.{name}")
+        require(isinstance(self.title, str) and bool(self.title.strip()), "Ticket.title must not be empty")
+        require(isinstance(self.priority, int) and not isinstance(self.priority, bool)
+                and 1 <= self.priority <= 4, "Ticket.priority must be an integer from 1 to 4")
+        self._set("status", TicketStatus(self.status))
+        self._set("opened_at", utc(self.opened_at, "Ticket.opened_at"))
+        closed = self.status in (TicketStatus.DONE, TicketStatus.CANCELLED)
+        if self.closed_at is not None:
+            self._set("closed_at", utc(self.closed_at, "Ticket.closed_at"))
+        require(closed == (self.closed_at is not None),
+                f"ticket {self.ticket_id!r}: closed_at must be set exactly when it is closed")
+        if closed:
+            require(bool(self.resolution.strip()), f"ticket {self.ticket_id!r}: closing needs a resolution")
+
+    @property
+    def is_open(self) -> bool:
+        return self.closed_at is None
+
+
+@dataclass(frozen=True, kw_only=True)
+class FacilityReading(Record):
+    """One reading from a facility sensor (gas, exhaust, water, power, leak...)."""
+
+    asset_id: str
+    sensor: str
+    value: float
+    measured_at: datetime
+    unit: str = ""
+
+    def __post_init__(self) -> None:
+        require_id(self.asset_id, "FacilityReading.asset_id")
+        require_id(self.sensor, "FacilityReading.sensor")
+        require(isinstance(self.value, (int, float)) and not isinstance(self.value, bool)
+                and math.isfinite(self.value), "FacilityReading.value must be a finite number")
+        self._set("value", float(self.value))
+        self._set("measured_at", utc(self.measured_at, "FacilityReading.measured_at"))

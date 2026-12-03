@@ -1,10 +1,9 @@
 # Installation manual
 
-This manual installs the suite's Python packages on one machine:
-`mfg_contracts` (shared records), `mfg_sim` (simulated line), `mfg_change`
-(change management), `mfg_recipe` (recipe management) and `r2r_control`
-(process control). They are libraries, with no service to run and
-no devices to set up.
+This manual installs the suite's Python packages on one machine: the shared
+records (`mfg_contracts`), the simulated line (`mfg_sim`), every module under
+`modules/`, and the site runtime (`mfg_runtime`). They are libraries, with no
+service to run and no devices to set up.
 
 ## What you need
 
@@ -48,18 +47,19 @@ no devices to set up.
 
    Your prompt should now start with `(.venv)`.
 
-4. **Install the packages.** Run this in the repository root. The `[test]`
-   extra adds pytest and matplotlib.
+4. **Install the packages.** Run this in the repository root. The file lists
+   every project, in editable mode, with the test tools.
 
    ```bash
-   pip install -e contracts -e sim -e modules/change -e modules/recipe -e "modules/control[test]"
+   pip install -r requirements-dev.txt
    ```
 
-   You should see `Successfully installed` with `mfg-change-0.1.0`,
-   `mfg-contracts-0.1.0`, `mfg-recipe-0.1.0`, `mfg-sim-0.1.0` and
-   `r2r-control-0.3.0`. Each package also installs on its
-   own: for `r2r_control` alone, `pip install -e modules/control` is enough.
-   Add `[viz]` if you want the diagnostic figures without the test tools.
+   You should see `Successfully installed` with fifteen packages, among them
+   `mfg-contracts-0.2.0`, `mfg-runtime-0.1.0` and `r2r-control-0.3.0`. Each
+   package also installs on its own, with only what it needs: for example
+   `pip install -e contracts -e modules/spc`. For `r2r_control` alone,
+   `pip install -e modules/control` is enough; add `[online]` for the online
+   controller and `[viz]` for the diagnostic figures.
 
 5. **Check the install.** Run the test suite from the repository root.
 
@@ -67,8 +67,8 @@ no devices to set up.
    pytest
    ```
 
-   You should see `169 passed`, after about 40 seconds. To test one project
-   only, run `pytest` inside its folder (`modules/control` gives `92 passed`). If any test fails, see
+   You should see `236 passed`, after about 40 seconds. To test one project
+   only, run `pytest` inside its folder (`modules/control` gives `99 passed`). If any test fails, see
    [Troubleshooting](troubleshooting.md).
 
 6. **Run the walkthrough.**
@@ -99,7 +99,7 @@ git pull
 ```
 
 ```bash
-pip install -e contracts -e sim -e modules/change -e modules/recipe -e "modules/control[test]"
+pip install -r requirements-dev.txt
 ```
 
 If you installed `r2r_control` before 2026-12-01, this step is required: the

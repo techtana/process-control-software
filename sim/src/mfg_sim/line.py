@@ -57,20 +57,39 @@ class SimulatedLine:
         self.incoming_std = float(incoming_std)
         self._rng = np.random.default_rng([seed, 5])
         self._lots = 0
+        self._pending = None
+
+    def arrive(self) -> tuple[Lot, tuple[Measurement, ...]]:
+        """The next lot reaches the tool and is inspected, before it is processed.
+
+        Calling it again before :meth:`run_lot` returns the same lot. This is
+        when feedforward control can read the lot's incoming measurements.
+        """
+        if self._pending is None:
+            arrives = self.start + timedelta(seconds=self.interval_s * self._lots)
+            self._lots += 1
+            lot = Lot(lot_id=f"LOT-{self._lots:06d}", product_id=self.product_id,
+                      created_at=arrives)
+            names = self.tool.plant.incoming
+            true_incoming = dict(zip(
+                names, (self.incoming_std * self._rng.standard_normal(len(names))).tolist()))
+            incoming = self.incoming_metrology.measure_incoming(lot.lot_id, true_incoming,
+                                                                arrives)
+            self._pending = (lot, incoming, true_incoming)
+        return self._pending[0], self._pending[1]
 
     def run_lot(self, recipe: RecipeVersion, *, adjustment: RecipeAdjustment | None = None,
                 override: Mapping[str, float] | None = None) -> LineStep:
-        """Create the next lot, inspect it, process it and measure it."""
-        arrives = self.start + timedelta(seconds=self.interval_s * self._lots)
-        self._lots += 1
-        lot = Lot(lot_id=f"LOT-{self._lots:06d}", product_id=self.product_id, created_at=arrives)
-        names = self.tool.plant.incoming
-        true_incoming = dict(zip(
-            names, (self.incoming_std * self._rng.standard_normal(len(names))).tolist()))
-        incoming = self.incoming_metrology.measure_incoming(lot.lot_id, true_incoming, arrives)
-        result = self.tool.process(lot.lot_id, recipe, started_at=arrives,
+        """Process the lot that has arrived (or the next one), and measure it.
+
+        If the tool refuses the recipe, the lot stays waiting for the next call.
+        """
+        self.arrive()
+        lot, incoming, true_incoming = self._pending
+        result = self.tool.process(lot.lot_id, recipe, started_at=lot.created_at,
                                    adjustment=adjustment, incoming=true_incoming,
                                    override=override)
+        self._pending = None
         measurements = self.metrology.measure_run(result.run, result.true_outputs)
         return LineStep(lot=lot, incoming=incoming, run=result.run, trace=result.trace,
                         measurements=measurements, true_outputs=result.true_outputs)
