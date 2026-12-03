@@ -9,6 +9,104 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-02: users and roles
+
+- **Permissions are checked in the runtime, not in the modules.** Modules
+  stay role-agnostic and replaceable; the runtime checks every person's
+  action against `mfg_access` and records refusals as `AccessDenied`.
+  Recorded in the scope plan, "Before a real line", item 2.
+- **The library does not authenticate.** The caller (the future service,
+  behind single sign-on) passes an already-authenticated user ID. Rejected:
+  storing passwords, which the suite should never hold.
+- **Account changes are `user_access` change requests;** nobody decides or
+  applies a change to their own account, and administrators hold no process
+  rights.
+- **Bootstrap needs at least two administrators,** found while writing the
+  tests: with one, no account could ever be added, because nobody approves
+  their own proposal.
+- **Facility readings need no account.** They are a data feed, not a
+  person's action. (The plan had an `ingest_facility` permission; dropped.)
+- **System names cannot be accounts,** so a system can never release a hold
+  or approve a change under its own name.
+- **The runtime's people-facing methods take `actor` first.** This breaks
+  the 0.1.0 runtime call signatures (`release_hold(by=...)` is now
+  `release_hold(actor, ...)`).
+- **Interface for the first real tool: not decided** (asked 2026-12-02).
+
+## 2026-12-02: steps 2 to 7 of the scope plan
+
+- **A runtime project is the only code that imports modules.** It looks up
+  change requests by ID in the change log instead of accepting records, so a
+  change cannot be faked by building one. Rejected: letting modules call each
+  other, which would break replaceability.
+- **Systems may hold a tool; only people may release it,** with a note. SPC
+  and anomaly critical alarms hold; facility alarms never do, because this
+  software is not a safety system.
+- **Anomaly models judge only runs like their baseline.** Runs with setpoints
+  outside it are reported as not judged. Rejected: extrapolating the setpoint
+  correction, which gave readings up to 1,000 times the limit on healthy runs.
+- **T² alone when fewer than three directions are left for SPE,** which
+  otherwise gave 4–12 % false alarms. "max" features are off by default for
+  the same reason.
+- **Anomaly model fits and SPC limits are change requests,** so the baseline
+  behind every alarm is approved and traceable. The fit's `target_id` names
+  the number of baseline runs, so it can be rebuilt on restart.
+- **Information alarms do not open tickets.** Only warnings and critical
+  alarms do.
+- **The online controller lives in `r2r_control.online`,** behind an optional
+  extra, so the offline toolkit still installs on Python 3.9 without the
+  shared records.
+- **The simulated line announces a lot before processing it** (`arrive`), so
+  feedforward can use the lot's incoming measurements before the run.
+- **Tickets, procurement and inventory stay thin.** The ticket queue forwards
+  to the site's system; resources decides allocation and order dates only.
+  This answers open decision 3 provisionally; the owner should confirm.
+- **One root `requirements-dev.txt` and a root `conftest.py`** let the whole
+  repository install and test in one step while each project still installs
+  on its own.
+
+## 2026-12-01: scope expansion to the production system
+
+- **Expand the repository from R2R control to a modular production-system
+  suite intended to run a real line.** Owner's decision on 2026-12-01. The
+  system map is kept as a standing document,
+  [`docs/reference-design.md`](../reference-design.md). Rejected: a
+  reference design only.
+- **Modules communicate through shared records and can be replaced one at a
+  time,** because business needs differ between sites. Plan:
+  [2026-12-01 scope](plans/2026-12-01-production-system-scope.md).
+- **One installable project per module, in one repository.** `contracts/`,
+  `sim/` and each folder under `modules/` has its own `pyproject.toml`, so a
+  site can install only what it uses. Rejected: one package holding
+  everything, because modules could then import each other unnoticed.
+- **Shared records are frozen dataclasses on the standard library only.**
+  Every module depends on them, so they must not pull in other packages.
+  Rejected: pydantic, for the added dependency.
+- **A measurement that was not taken is not recorded,** and a measurement
+  before any run has no `run_id`; measurements on one lot join on `lot_id`.
+  Rejected: a "pre/post" stage flag, because one step's result is the next
+  step's feedforward input.
+- **The simulated tool refuses unreleased recipes,** and every adjustment
+  needs a change request, so the change-management rule is enforced from the
+  first test rather than added later.
+- **Package names `mfg_contracts` and `mfg_sim` are working names** until the
+  owner names the suite.
+- **Module state is an append-only log of records.** A change of state is a
+  new record, so the log is the audit trail and state is rebuilt by reading
+  it. Stored as one JSON-lines file per module for now. Rejected for now: a
+  database, until there is more than one writing process.
+- **Recipe management takes the approved change request as an argument** and
+  checks its status, its exact target and that it is unused. It does not call
+  change management, because modules may not import each other.
+- **Automatic changes need a standing approval, itself a change request,** in
+  force only while applied. Rejected: a flag on the controller, which would
+  leave no record of who allowed it.
+- **Adjustments are refused, not trimmed, when beyond limits or range,** and
+  the tool keeps its last accepted adjustment. Trimming would hide a
+  controller that is asking for more than it was approved for.
+- **An adjustment holds offsets from the recipe, not from the previous
+  adjustment,** so a lost or repeated message cannot make offsets add up.
+
 ## 2026-10-26: review follow-up (branch `review-fixes-and-readme`)
 
 - **Rebuild the review fixes on top of 0.3.0, and keep only what 0.3.0 does not

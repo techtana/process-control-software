@@ -1,0 +1,70 @@
+# mfg_runtime
+
+The site runtime for the [production system suite](../README.md): every module
+wired together around the equipment. It is the only project that may import
+the modules; the modules never import each other or it.
+
+**Version** 0.1.0 · Python 3.10 or newer · a library: you call `tick` and
+`process_next` from your own service loop; there is no scheduler, web service
+or user interface yet
+
+## What it does
+
+- **Checks who is acting.** Every action a person takes starts with their
+  user ID (`actor`). The runtime refuses it unless the account is active and
+  its roles grant that permission (`mfg_access`), and records the refusal.
+- **Looks up change requests instead of trusting them.** People raise and
+  decide changes through the runtime (`propose_change`, `approve_change`,
+  `reject_change`) and carry them out by change ID (`release_recipe`,
+  `rollback_recipe`, `set_adjustment_limits`, `set_control_limits`, `fit_fdc`,
+  `apply_change`, `roll_back_change`, `change_account`). The runtime fetches
+  the change from the change log, checks it is approved, carries it out and
+  marks it applied.
+- **Closes the loop.** Equipment records go to collection, which pushes them
+  to SPC, anomaly detection and the controllers. Before each run the
+  controller's recommendation becomes an automatic change and an adjustment,
+  and recipe management dispatches the result to the equipment.
+- **Routes alarms.** Critical SPC or anomaly alarms hold the tool. Anomaly and
+  facility warnings and critical alarms open or escalate a ticket. Facility
+  alarms never hold a tool.
+- **Survives restarts.** Each module keeps a JSON-lines log in the site
+  folder; traces are `.npy` files. On start, chart points and anomaly models
+  are rebuilt by replay, and `attach_controller` rebuilds the controller's
+  estimate from collected runs.
+
+## Use
+
+```python
+from mfg_runtime import Site, SimEquipment
+from mfg_sim import build_line
+
+setup = build_line(seed=0)
+site = Site("data/site", [setup.tool], equipment=[SimEquipment(setup.line)])
+site.access.bootstrap({"admin-1": "Admin One", "admin-2": "Admin Two"})
+# admins add accounts through user_access changes (site.change_account);
+# then, e.g.:
+# c = site.propose_change("eng-1", target_kind="recipe", target_id="PROC-A@1", ...)
+# site.approve_change("approver-1", c.change_id)
+# site.release_recipe("eng-1", "PROC-A", 1, c.change_id)
+site.tick()                                  # collect what equipment reported
+site.process_next("SIM-TOOL-01", "PROC-A")   # run the next lot
+site.status()                                # holds, tickets, pending changes, alarms
+```
+
+`runtime/tests/test_site.py` is a complete worked example: commissioning,
+controlled production, a sensor fault that holds the tool and opens a ticket,
+a hold release, and a restart.
+
+## Connecting real equipment
+
+Write a class with the `Equipment` methods (`next_lot`, `process`, `poll`,
+`samples`) for your tool interface. `SimEquipment` is the reference.
+
+## Limits
+
+- One process per site folder; the logs assume a single writer.
+- Single-threaded: `tick` and `process_next` must not run at the same time.
+- Controllers are not stored; re-attach them on start (their estimate is
+  rebuilt). Anomaly models are rebuilt from stored traces.
+- No sign-in of its own: the caller must pass a user ID it has already
+  authenticated. Do not expose the library to anything but that service.

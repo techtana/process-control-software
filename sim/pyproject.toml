@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mfg-sim"
+version = "0.1.0"
+description = "A simulated tool, metrology station and line that speak the shared production-system records, for testing modules without real equipment."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary" }
+dependencies = [
+    "mfg-contracts>=0.1.0",
+    "numpy>=1.23",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "../contracts/src"]
+addopts = "-q"

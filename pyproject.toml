@@ -1,31 +1,12 @@
-[build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
-
-[project]
-name = "r2r-control"
-version = "0.3.0"
-description = "Run-to-run (R2R) process control: identification, experiment planning, MHE/MPC simulation, controller optimization, diagnostics, and broad predictive regression — unified by variance accounting against a noise floor."
-readme = "README.md"
-requires-python = ">=3.9"
-license = { text = "Proprietary" }
-authors = [{ name = "Process/Control Engineering" }]
-dependencies = [
-    "numpy>=1.23",
-    "pandas>=1.5",
-    "scipy>=1.9",
-]
-
-[project.optional-dependencies]
-viz = ["matplotlib>=3.6"]
-test = ["pytest>=7.0", "matplotlib>=3.6"]
-
-[tool.setuptools.packages.find]
-where = ["src"]
-include = ["r2r_control*"]
+# Test configuration for the whole repository. This file is not a package:
+# each project (contracts/, sim/, runtime/, modules/*) has its own
+# pyproject.toml and is installed on its own. Running `pytest` here runs every
+# project's tests straight from source, with no install needed; conftest.py
+# puts each project's src/ folder on the import path.
+#
+# Test file names must be unique across the repository.
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["src", "."]
+testpaths = ["contracts/tests", "sim/tests", "runtime/tests", "modules/*/tests", "tests"]
 addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning"]
