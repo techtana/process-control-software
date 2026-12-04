@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — OPC UA station adapter (2026-12-04)
+
+### Added
+- `adapters/opcua/` (`mfg_opcua` 0.1.0): station mapping files, the adapter
+  (recipe push, cycle reading into units, runs, test results and defects,
+  hold), and a simulated screwdriving station served over OPC UA.
+- Runtime: autonomous equipment (recipe pushed, no lots), holds written to
+  equipment, per-station outage handling (`equipment_down`).
+- Service: `equipment.kind = "opcua"` with `stations = [...]`; `opcua` extra;
+  the Docker image includes the adapter.
+- Collection: a lot or unit sent again by another station is a duplicate.
+
 ## Unreleased — Serialized units for consumer-device lines (2026-12-03)
 
 314 tests pass (302 before).

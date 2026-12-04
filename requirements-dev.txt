@@ -15,5 +15,6 @@
 -e ./modules/resources
 -e ./modules/workbench
 -e ./modules/control[online,test]
+-e ./adapters/opcua[test]
 -e ./runtime[test]
 -e ./service[test]

@@ -26,7 +26,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=7.0"]
+opcua = ["mfg-opcua>=0.1.0"]
+test = ["pytest>=7.0", "mfg-opcua>=0.1.0"]
 
 [project.scripts]
 mfg-service = "mfg_service.cli:main"

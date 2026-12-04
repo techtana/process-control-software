@@ -9,6 +9,8 @@ Modules talk through the shared records, never by importing each other:
   simulator. No module may import it.
 - ``service/`` wraps the runtime for people and other systems, with the same
   rights as the runtime. Nothing else may import it.
+- an equipment adapter under ``adapters/`` imports only the contracts and
+  itself, like a module; the runtime and service may use it.
 
 This is what lets a site replace or adjust one module without touching the
 rest. Packages are found on disk, so a new module is covered automatically.
@@ -24,7 +26,8 @@ CONTRACTS = "mfg_contracts"
 def _projects():
     """Map each project folder (relative to the root) to its top-level packages."""
     folders = [ROOT / "contracts", ROOT / "sim", ROOT / "runtime", ROOT / "service",
-               *sorted(p for p in (ROOT / "modules").iterdir() if p.is_dir())]
+               *sorted(p for p in (ROOT / "modules").iterdir() if p.is_dir()),
+               *sorted(p for p in (ROOT / "adapters").iterdir() if p.is_dir())]
     out = {}
     for folder in folders:
         src = folder / "src"
@@ -53,6 +56,7 @@ def test_expected_projects_exist():
     assert projects["modules/recipe"] == ["mfg_recipe"]
     assert projects["runtime"] == ["mfg_runtime"]
     assert projects["service"] == ["mfg_service"]
+    assert projects["adapters/opcua"] == ["mfg_opcua"]
     for name in ("access", "collection", "traces", "spc", "fdc", "facility", "maintenance", "quality",
                  "resources", "workbench"):
         assert projects[f"modules/{name}"] == [f"mfg_{name}"], name

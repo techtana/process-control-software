@@ -15,7 +15,7 @@ pytest
 ```
 
 The first prints `0.1.0 0.3.0`. The second, in the repository root, ends with
-`314 passed`.
+`322 passed`.
 
 ## Problems
 

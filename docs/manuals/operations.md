@@ -86,6 +86,28 @@ and their limits go in the master-data file (`site.master_data`), as `ToolDef`
 records whose `tool_type` starts with `facility:`. Readings are judged and
 not stored; the alarms they raise are.
 
+## Connecting OPC UA stations
+
+For each assembly or robot station, write a mapping file (see
+`adapters/opcua/README.md`) naming the station's endpoint, namespace and the
+nodes for its cycle counter, serial number, result, setpoints and measured
+values. Then in `site.toml`:
+
+```toml
+[equipment]
+kind = "opcua"
+stations = ["stations/screw-01.toml"]
+
+[[loop.dispatch]]
+tool = "SCREW-01"
+recipe = "SCREW-A"
+every_seconds = 5        # how often the released recipe and holds are pushed
+```
+
+`loop.tick_seconds` must be shorter than the station's cycle time, or cycles
+are missed. A station that cannot be reached raises one alarm and shows under
+`equipment_down` in `GET /api/v1/status`.
+
 ## Test-station and line feed
 
 Test stations and line systems that can export results send them to

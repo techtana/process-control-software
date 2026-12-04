@@ -8,6 +8,6 @@
 
 [tool.pytest.ini_options]
 testpaths = ["contracts/tests", "sim/tests", "runtime/tests", "service/tests",
-             "modules/*/tests", "tests"]
+             "modules/*/tests", "adapters/*/tests", "tests"]
 addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning"]

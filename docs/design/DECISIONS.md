@@ -9,6 +9,27 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-04: OPC UA station adapter
+
+- **Boards come from an electronics manufacturing service** (owner's
+  answer), so the OPC UA adapter comes first and IPC-CFX is dropped. Supplier
+  board data arrives through the line feed.
+- **Stations run by themselves** (`autonomous`): the runtime pushes the
+  released recipe and holds to them instead of handing over lots, and
+  collects their cycles.
+- **A site hold is written to the station** (a mapped hold node), so a hold
+  stops the machine, not just the software.
+- **Cycles are detected by a counter, not subscriptions,** so a missed poll
+  is counted rather than silently lost. Only the latest cycle's values can be
+  read; poll faster than the cycle time.
+- **A lot or unit restated by another station is a duplicate,** not a
+  conflict: the first one stored stands.
+- **One unreachable station does not stop the others;** it raises one alarm
+  and reconnects on its own.
+- **Every OPC UA client is disconnected and its thread stopped,** including
+  after a failed connection; a leftover client thread kept the test process
+  from exiting.
+
 ## 2026-12-03: consumer-device direction and serialized units
 
 - **Target industry: consumer devices** (owner's decision): electronics

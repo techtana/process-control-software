@@ -150,6 +150,7 @@ class Site:
         self.controllers: dict[tuple[str, str], OnlineController] = {}
         self._observed: set[str] = set()
         self._baseline_warned: set[tuple[str, str]] = set()
+        self.equipment_down: dict[str, str] = {}       # tool -> last connection error
         self.events: list[str] = []                 # plain-language log of automatic actions
         self._replay()
         self._reattach_controllers()
@@ -611,7 +612,19 @@ class Site:
         now = now or self.clock()
         accepted = 0
         for eq in self.equipment.values():
-            report = self.collection.ingest(eq.poll(now))
+            try:
+                polled = eq.poll(now)
+            except Exception as exc:          # noqa: BLE001 - one station must not stop the rest
+                if eq.tool_id not in self.equipment_down:
+                    self.equipment_down[eq.tool_id] = str(exc)
+                    self._alarm(Alarm(
+                        alarm_id=f"RT-EQUIP-{eq.tool_id}-{now:%Y%m%dT%H%M%S%f}",
+                        source="runtime", severity=Severity.WARNING, raised_at=now,
+                        tool_id=eq.tool_id, message=f"equipment unreachable: {exc}"))
+                continue
+            if self.equipment_down.pop(eq.tool_id, None) is not None:
+                self.events.append(f"{eq.tool_id} reachable again")
+            report = self.collection.ingest(polled)
             accepted += len(report.accepted)
             for record, reason in report.refused:
                 self._alarm(Alarm(
@@ -621,13 +634,27 @@ class Site:
         return accepted
 
     def process_next(self, tool_id: str, recipe_id: str) -> Dispatch | None:
-        """Run the next waiting lot on a tool. Returns what was dispatched."""
-        if self.holds.active(tool_id):
-            raise ToolOnHold(f"tool {tool_id!r} is on hold: "
-                             + "; ".join(h.reason for h in self.holds.active(tool_id)))
+        """Run the next waiting lot on a tool. Returns what was dispatched.
+
+        For a station that runs by itself (``eq.autonomous``, such as an
+        assembly cell), there is no lot to hand over: the released recipe and
+        any adjustment are pushed to it instead, and it reports its cycles.
+        A hold is passed to equipment that can take one (``eq.set_hold``), so
+        the station itself stops.
+        """
         eq = self.equipment.get(tool_id)
         if eq is None:
             raise SiteError(f"no equipment adapter for tool {tool_id!r}")
+        held = bool(self.holds.active(tool_id))
+        if hasattr(eq, "set_hold"):
+            eq.set_hold(held)
+        if held:
+            raise ToolOnHold(f"tool {tool_id!r} is on hold: "
+                             + "; ".join(h.reason for h in self.holds.active(tool_id)))
+        if getattr(eq, "autonomous", False):
+            dispatch = self.recipes.dispatch(tool_id, recipe_id)
+            eq.process(dispatch)
+            return dispatch
         nxt = eq.next_lot()
         if nxt is None:
             return None
@@ -686,6 +713,7 @@ class Site:
             "alarms": self._logs["spc"].count(Alarm) + self._alarm_log.count(Alarm),
             "held_records": len(self.collection.held()),
             "subscriber_errors": len(self.collection.subscriber_errors),
+            "equipment_down": dict(self.equipment_down),
         }
 
     def records(self) -> Iterator[Record]:
