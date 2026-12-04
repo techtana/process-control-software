@@ -21,8 +21,9 @@ Turning on automatic run-to-run control for one tool and recipe.
 1. Change request `standing_approval` / `adjustment:control`, approved by the
    process control engineer's approver, and marked applied. Only then does the
    controller act (**enforced**).
-2. `Site.attach_controller(tool, recipe, ControllerConfig(...))`. It rebuilds
-   its estimate from runs already collected.
+2. Attach it (`POST /api/v1/controllers`, or `Site.attach_controller`). It
+   rebuilds its estimate from runs already collected, survives restarts, and
+   holds the recipe unchanged until it has seen its first measured run.
 3. Every adjustment is then its own automatic change request, recorded and
    traceable from the run (**enforced**).
 

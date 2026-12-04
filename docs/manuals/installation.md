@@ -7,7 +7,7 @@ service to run and no devices to set up.
 
 ## What you need
 
-- Python 3.10 or newer. It was last checked on 2026-12-01 with Python 3.14,
+- Python 3.11 or newer (3.10 is enough without the site service). It was last checked on 2026-12-01 with Python 3.14,
   numpy 2.5, pandas 3.0 and scipy 1.18. (`r2r_control` alone still supports
   Python 3.9.)
 - Git, to clone the repository.
@@ -54,8 +54,8 @@ service to run and no devices to set up.
    pip install -r requirements-dev.txt
    ```
 
-   You should see `Successfully installed` with sixteen packages, among them
-   `mfg-contracts-0.3.0`, `mfg-runtime-0.1.0` and `r2r-control-0.3.0`. Each
+   You should see `Successfully installed` with seventeen packages, among them
+   `mfg-contracts-0.4.0`, `mfg-service-0.1.0`, `mfg-runtime-0.1.0` and `r2r-control-0.3.0`. Each
    package also installs on its own, with only what it needs: for example
    `pip install -e contracts -e modules/spc`. For `r2r_control` alone,
    `pip install -e modules/control` is enough; add `[online]` for the online
@@ -67,7 +67,7 @@ service to run and no devices to set up.
    pytest
    ```
 
-   You should see `247 passed`, after about a minute. To test one project
+   You should see `270 passed`, after about a minute. To test one project
    only, run `pytest` inside its folder (`modules/control` gives `99 passed`). If any test fails, see
    [Troubleshooting](troubleshooting.md).
 

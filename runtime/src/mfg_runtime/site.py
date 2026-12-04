@@ -17,8 +17,12 @@ It does four things the modules cannot do alone:
    hold. Anomaly and facility warnings and critical alarms open (or escalate)
    a maintenance ticket. Information alarms are only recorded.
 4. **State survives a restart.** Every module keeps an append-only log in the
-   site folder. On start, chart points, anomaly baselines and models, and
-   controller estimates are rebuilt by replaying stored records.
+   site folder. On start, chart points, anomaly baselines and models are
+   rebuilt by replaying stored records, and attached controllers are
+   re-attached with their estimates rebuilt from collected runs.
+5. **One process per site folder.** The site folder is locked while a
+   ``Site`` is open; call :meth:`Site.close` (or use ``with Site(...)``) to
+   release it.
 
 Recognised change requests (``target_kind`` / ``target_id``), on top of those
 recipe management defines:
@@ -30,6 +34,7 @@ recipe management defines:
 from __future__ import annotations
 
 import dataclasses
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Mapping
@@ -37,8 +42,8 @@ from typing import Callable, Iterable, Mapping
 from mfg_access import USER_ACCESS_KIND, AccessControl, Policy
 from mfg_change import ChangeLog
 from mfg_collection import Collector
-from mfg_contracts import (Alarm, ChangeStatus, FacilityReading, JsonlLog, Measurement,
-                           RecipeAdjustment, Record, Severity, ToolDef, TraceRef)
+from mfg_contracts import (Alarm, ChangeStatus, ControllerSetting, FacilityReading, JsonlLog,
+                           Measurement, RecipeAdjustment, Record, Severity, ToolDef, TraceRef)
 from mfg_facility import FacilityMonitor
 from mfg_fdc import FdcMonitor
 from mfg_maintenance import TicketQueue
@@ -49,6 +54,7 @@ from r2r_control.online import ControllerConfig, OnlineController
 
 from .equipment import Equipment
 from .holds import HoldBoard, ToolOnHold
+from .lock import SiteLock
 
 CONTROL_SOURCE = "control"
 FDC_MODEL_KIND = "fdc_model"
@@ -72,6 +78,17 @@ class Site:
                  policy: Policy | None = None) -> None:
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
+        self._lock = SiteLock(self.folder)
+        self._lock.acquire()
+        try:
+            self._open(tools, equipment, facility_assets, clock, hold_sources, ticket_sources,
+                       fdc_persist, facility_silent_after_s, policy)
+        except BaseException:
+            self._lock.release()
+            raise
+
+    def _open(self, tools, equipment, facility_assets, clock, hold_sources, ticket_sources,
+              fdc_persist, facility_silent_after_s, policy) -> None:
         self.clock = clock
         self.tools = {t.tool_id: t for t in tools}
         self.hold_sources = frozenset(hold_sources)
@@ -92,6 +109,7 @@ class Site:
                                         silent_after_s=facility_silent_after_s)
         self.tickets = TicketQueue(log("tickets"), clock=clock)
         self.holds = HoldBoard(log("holds"), clock=clock)
+        self._controller_log = log("controllers")
         self.equipment: dict[str, Equipment] = {e.tool_id: e for e in equipment}
         unknown = sorted(set(self.equipment) - set(self.tools))
         if unknown:
@@ -100,7 +118,18 @@ class Site:
         self._observed: set[str] = set()
         self.events: list[str] = []                 # plain-language log of automatic actions
         self._replay()
+        self._reattach_controllers()
         self.collection.subscribe(self._on_record)
+
+    def close(self) -> None:
+        """Release the site folder so another process may open it."""
+        self._lock.release()
+
+    def __enter__(self) -> "Site":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
 
     # =================================================================
     # Actions people take. Each names the person (actor); each change to
@@ -230,13 +259,32 @@ class Site:
 
     def attach_controller(self, actor: str, tool_id: str, recipe_id: str,
                           config: ControllerConfig) -> OnlineController:
-        """Put a controller on one tool and recipe.
+        """Put a controller on one tool and recipe, and keep it across restarts.
 
         It only acts while a standing approval for automatic adjustments by
         ``control`` is in force. Its estimate is rebuilt from the runs already
         collected.
         """
         self.access.check(actor, "attach_controller", f"{tool_id}|{recipe_id}")
+        ctrl = self._attach(tool_id, recipe_id, config)
+        self._controller_log.append(ControllerSetting(
+            tool_id=tool_id, recipe_id=recipe_id, settings=controller_settings_json(config),
+            attached_by=actor, attached_at=self.clock()))
+        return ctrl
+
+    def detach_controller(self, actor: str, tool_id: str, recipe_id: str) -> None:
+        """Take a controller off. The tool keeps its last accepted adjustment."""
+        self.access.check(actor, "attach_controller", f"{tool_id}|{recipe_id}")
+        if (tool_id, recipe_id) not in self.controllers:
+            raise SiteError(f"no controller on {tool_id!r} / {recipe_id!r}")
+        del self.controllers[(tool_id, recipe_id)]
+        self._controller_log.append(ControllerSetting(
+            tool_id=tool_id, recipe_id=recipe_id, settings="{}", attached_by=actor,
+            attached_at=self.clock(), active=False))
+
+    def _attach(self, tool_id: str, recipe_id: str, config: ControllerConfig) -> OnlineController:
+        if tool_id not in self.tools:
+            raise SiteError(f"unknown tool {tool_id!r}")
         recipe = self.recipes.released(recipe_id)
         limits = self.recipes.limits(recipe_id)
         if recipe is None or limits is None:
@@ -247,6 +295,23 @@ class Site:
         for run in self.collection.runs(tool_id=tool_id, recipe_id=recipe_id):
             self._feed_controller(ctrl, run.run_id)
         return ctrl
+
+    def _reattach_controllers(self) -> None:
+        latest: dict[tuple[str, str], ControllerSetting] = {}
+        for record in self._controller_log:
+            if isinstance(record, ControllerSetting):
+                latest[(record.tool_id, record.recipe_id)] = record
+        for (tool_id, recipe_id), setting in latest.items():
+            if not setting.active:
+                continue
+            try:
+                self._attach(tool_id, recipe_id, controller_config_from_json(setting.settings))
+            except (SiteError, ValueError) as exc:
+                self._alarm(Alarm(
+                    alarm_id=f"RT-REATTACH-{tool_id}-{recipe_id}-{len(self.events):06d}",
+                    source="runtime", severity=Severity.CRITICAL, raised_at=self.clock(),
+                    message=f"controller for {tool_id}/{recipe_id} could not be re-attached: "
+                            f"{exc}", tool_id=tool_id))
 
     def release_hold(self, actor: str, hold_id: str, *, note: str):
         self.access.check(actor, "release_hold", hold_id)
@@ -432,8 +497,25 @@ class Site:
                 continue
             run = self.collection.run(record.run_id)
             key = (run.tool_id, run.recipe_id)
-            if key not in fits or self.fdc.is_fitted(*key) or not self.traces.has(record):
+            if self.fdc.is_fitted(*key) or not self.traces.has(record):
                 continue
+            # A baseline not yet fitted is rebuilt too, so collection carries on
+            # across restarts instead of starting again.
             self.fdc.observe(run, record, self.traces.get(record))
-            if self.fdc.baseline_size(*key) == fits[key]:
+            if key in fits and self.fdc.baseline_size(*key) == fits[key]:
                 self.fdc.fit(*key)
+
+
+def controller_settings_json(config: ControllerConfig) -> str:
+    """A controller configuration as a JSON object string."""
+    data = {f.name: getattr(config, f.name) for f in dataclasses.fields(config)}
+    return json.dumps(data, sort_keys=True, default=dict)    # mappings of any type
+
+
+def controller_config_from_json(text: str) -> ControllerConfig:
+    data = json.loads(text)
+    known = {f.name for f in dataclasses.fields(ControllerConfig)}
+    unknown = sorted(set(data) - known)
+    if unknown:
+        raise ValueError(f"unknown controller settings {unknown}")
+    return ControllerConfig(**data)

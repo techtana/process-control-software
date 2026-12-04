@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Recipes{% endblock %}
+{% block content %}
+<h1>Recipes</h1>
+{% if not recipes %}<p class="muted">No recipes yet. Draft one through the API (<code>POST /api/v1/recipes/{id}/drafts</code>).</p>{% else %}
+<table>
+  <tr><th>Recipe</th><th>Tool type</th><th>Versions</th><th>Released</th></tr>
+  {% for r in recipes %}
+  <tr><td><a href="/recipes/{{ r.recipe_id }}">{{ r.recipe_id }}</a></td><td>{{ r.tool_type }}</td>
+    <td>{{ r.versions }}</td><td>{{ ('v' ~ r.released) if r.released else 'none' }}</td></tr>
+  {% endfor %}
+</table>{% endif %}
+{% endblock %}

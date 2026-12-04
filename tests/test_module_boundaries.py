@@ -7,6 +7,8 @@ Modules talk through the shared records, never by importing each other:
 - a module under ``modules/`` imports only the contracts and itself.
 - ``runtime/`` is the composition layer: it may import every module and the
   simulator. No module may import it.
+- ``service/`` wraps the runtime for people and other systems, with the same
+  rights as the runtime. Nothing else may import it.
 
 This is what lets a site replace or adjust one module without touching the
 rest. Packages are found on disk, so a new module is covered automatically.
@@ -21,7 +23,7 @@ CONTRACTS = "mfg_contracts"
 
 def _projects():
     """Map each project folder (relative to the root) to its top-level packages."""
-    folders = [ROOT / "contracts", ROOT / "sim", ROOT / "runtime",
+    folders = [ROOT / "contracts", ROOT / "sim", ROOT / "runtime", ROOT / "service",
                *sorted(p for p in (ROOT / "modules").iterdir() if p.is_dir())]
     out = {}
     for folder in folders:
@@ -50,6 +52,7 @@ def test_expected_projects_exist():
     assert projects["modules/change"] == ["mfg_change"]
     assert projects["modules/recipe"] == ["mfg_recipe"]
     assert projects["runtime"] == ["mfg_runtime"]
+    assert projects["service"] == ["mfg_service"]
     for name in ("access", "collection", "traces", "spc", "fdc", "facility", "maintenance", "quality",
                  "resources", "workbench"):
         assert projects[f"modules/{name}"] == [f"mfg_{name}"], name
@@ -62,8 +65,10 @@ def test_projects_import_only_the_contracts_and_themselves():
     owner = {pkg: folder for folder, pkgs in projects.items() for pkg in pkgs}
     violations = []
     for folder, packages in projects.items():
-        if folder == "runtime":
+        if folder == "service":
             allowed = set(owner)
+        elif folder == "runtime":
+            allowed = set(owner) - {"mfg_service"}
         elif folder == "contracts":
             allowed = set(packages)
         else:

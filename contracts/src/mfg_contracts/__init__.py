@@ -11,18 +11,18 @@ from .alarm import Alarm, Severity
 from .change import ChangeRequest, ChangeStatus
 from .data import Measurement, TraceRef
 from .master import Lot, ParameterDef, ParameterKind, ToolDef
-from .ops import ControlLimits, FacilityReading, Hold, Ticket, TicketStatus
+from .ops import ControllerSetting, ControlLimits, FacilityReading, Hold, Ticket, TicketStatus
 from .quality import (CertificateValue, Complaint, Decision, MaterialLot, MaterialUse,
                       QualityDisposition)
 from .recipe import AdjustmentLimits, RecipeAdjustment, RecipeStatus, RecipeVersion
 from .run import Run
 from .store import JsonlLog, MemoryLog
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 #: Every record type by name, for decoding stored or received records.
 RECORD_TYPES = {cls.__name__: cls for cls in (
-    AccessDenied, AdjustmentLimits, Alarm, CertificateValue, ChangeRequest, Complaint, ControlLimits,
+    AccessDenied, AdjustmentLimits, Alarm, CertificateValue, ChangeRequest, Complaint, ControllerSetting, ControlLimits,
     FacilityReading, Hold, Lot, MaterialLot, MaterialUse, Measurement, ParameterDef,
     QualityDisposition, RecipeAdjustment, RecipeVersion, Run, Ticket, ToolDef, TraceRef,
     UserAccount)}
@@ -39,7 +39,7 @@ def record_from_dict(data):
 __all__ = ["SCHEMA_VERSION", "ContractError", "Record", "RECORD_TYPES", "record_from_dict",
            "Alarm", "Severity", "ChangeRequest", "ChangeStatus", "Measurement",
            "TraceRef", "Lot", "ParameterDef", "ParameterKind", "ToolDef",
-           "ControlLimits", "FacilityReading", "Hold", "Ticket", "TicketStatus",
+           "ControllerSetting", "ControlLimits", "FacilityReading", "Hold", "Ticket", "TicketStatus",
            "CertificateValue", "Complaint", "Decision", "MaterialLot", "MaterialUse",
            "QualityDisposition",
            "AdjustmentLimits", "RecipeAdjustment", "RecipeStatus", "RecipeVersion", "Run",

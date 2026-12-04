@@ -64,7 +64,10 @@ Write a class with the `Equipment` methods (`next_lot`, `process`, `poll`,
 
 - One process per site folder; the logs assume a single writer.
 - Single-threaded: `tick` and `process_next` must not run at the same time.
-- Controllers are not stored; re-attach them on start (their estimate is
-  rebuilt). Anomaly models are rebuilt from stored traces.
+- Controllers are stored (`controllers.jsonl`) and re-attached on start,
+  with their estimates rebuilt from collected runs. Anomaly baselines and
+  models are rebuilt from stored traces.
+- The site folder is locked while a `Site` is open; call `close()` or use
+  `with Site(...)`.
 - No sign-in of its own: the caller must pass a user ID it has already
   authenticated. Do not expose the library to anything but that service.

@@ -15,7 +15,7 @@ pytest
 ```
 
 The first prints `0.1.0 0.3.0`. The second, in the repository root, ends with
-`247 passed`.
+`270 passed`.
 
 ## Problems
 
@@ -33,6 +33,14 @@ The first prints `0.1.0 0.3.0`. The second, in the repository root, ends with
 | `AccessError: '<user>' lacks '<permission>'` | The account's roles do not allow that action | Ask an administrator for the role through a `user_access` change, or ask someone who holds it. The refusal is recorded. |
 | `AccessError: ... has no account` or `... is deactivated` | The user ID is unknown or switched off (system names such as `fdc` never have accounts) | Use a person's active account. |
 | `SiteError: a change to an account cannot be decided by its own user` | You tried to approve a change to your own account | Another administrator must decide it. |
+| `SiteLocked: ... is already open in another process` | Another service, container or script has the site folder open | Stop the other one. Only one process may use a site folder. |
+| Service will not start: `MFG_SESSION_SECRET must be set` | The secret is missing or shorter than 32 characters | Set it in `.env`, or point `MFG_SESSION_SECRET_FILE` at a file. |
+| Service will not start: `auth.mode = 'dev' is only allowed with server.host on 127.0.0.1` | Developer sign-in on a reachable address | Use OIDC, or bind to 127.0.0.1. |
+| "Sign-in unavailable: the sign-in provider could not be reached" | The server cannot reach `auth.issuer` | Check the URL and the server's outbound network and proxy. |
+| "Sign-in failed: the token was rejected (invalid_claim)" | Issuer, client ID or clock mismatch | Check `auth.issuer` and `auth.client_id` against the provider, and the server clock. |
+| "No access: you signed in as X, but that user has no account" | The claim value has no suite account | Add the account (a `user_access` change), or set `auth.user_claim` to the claim your account IDs use. |
+| API returns 403 `csrf` | A browser-session request without the `X-CSRF-Token` header | Send the token from `GET /api/v1/me`, or use a bearer token. |
+| `/healthz` returns 503 | The loop stopped or has not collected for several ticks | Check the service log; `GET /api/v1/status` shows the last error. |
 | `AccessError: bootstrap needs at least two administrators` | A new site was started with one administrator | Bootstrap with two or more. |
 | Anomaly alarms saying a run "was not judged" | Setpoints moved outside the anomaly model's baseline | Collect a new baseline and refit the model (`fdc_model` change). |
 | `Site.status()` shows held records | Collection received measurements or runs whose lot or run has not arrived | Check the equipment adapter delivers lots and runs; held records are accepted when they arrive. |

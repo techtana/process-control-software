@@ -16,3 +16,4 @@
 -e ./modules/workbench
 -e ./modules/control[online,test]
 -e ./runtime[test]
+-e ./service[test]

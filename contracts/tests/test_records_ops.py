@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from mfg_contracts import (AccessDenied, CertificateValue, Complaint, ContractError, ControlLimits, Decision,
+from mfg_contracts import (AccessDenied, CertificateValue, ControllerSetting, Complaint, ContractError, ControlLimits, Decision,
                            FacilityReading, Hold, MaterialLot, MaterialUse, QualityDisposition,
                            Ticket, TicketStatus, UserAccount)
 
@@ -36,6 +36,8 @@ def more_records():
                     changed_at=T0, change_id="BOOTSTRAP"),
         AccessDenied(actor="u1", action="approve:recipe", target="CHG-1",
                      reason="no permission", at=T0),
+        ControllerSetting(tool_id="T1", recipe_id="RC", settings='{"targets": {"y": 1.0}}',
+                          attached_by="u1", attached_at=T0),
     ]
 
 

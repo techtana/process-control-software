@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Accounts{% endblock %}
+{% block content %}
+<h1>Accounts</h1>
+<p class="muted">An account change is a <code>user_access</code> change targeting the user ID: propose it on the <a href="/changes">changes page</a>, have another administrator approve it, then apply it here. Nobody can decide or apply a change to their own account.</p>
+
+{% if pending %}
+<h2>Approved account changes to apply</h2>
+{% for c in pending %}
+<form method="post" action="/ui/accounts/{{ c.change_id }}" class="card stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p><b>{{ c.change_id }}</b> for <code>{{ c.target_id }}</code>: {{ c.summary }}</p>
+  <label>Display name <input name="display_name" placeholder="leave empty to keep"></label>
+  <fieldset><legend>Roles (none ticked: keep current)</legend>
+    {% for r in roles %}<label class="check"><input type="checkbox" name="roles" value="{{ r }}"> {{ r }}</label>{% endfor %}
+  </fieldset>
+  <label>Active <select name="active"><option value="">keep</option><option value="yes">yes</option><option value="no">no</option></select></label>
+  <button>Apply {{ c.change_id }}</button>
+</form>
+{% endfor %}
+{% endif %}
+
+<h2>Accounts</h2>
+<table>
+  <tr><th>User</th><th>Name</th><th>Roles</th><th>Active</th><th>Last change</th></tr>
+  {% for a in accounts %}
+  <tr><td>{{ a.user_id }}</td><td>{{ a.display_name }}</td><td>{{ a.roles|join(', ') }}</td>
+    <td>{{ 'yes' if a.active else 'no' }}</td><td>{{ a.change_id }}</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Recent refusals</h2>
+{% if not denials %}<p class="muted">None.</p>{% else %}
+<table>
+  <tr><th>When (UTC)</th><th>Who</th><th>Action</th><th>Target</th><th>Reason</th></tr>
+  {% for d in denials %}
+  <tr><td>{{ d.at.strftime('%m-%d %H:%M') }}</td><td>{{ d.actor }}</td><td>{{ d.action }}</td><td>{{ d.target }}</td><td>{{ d.reason }}</td></tr>
+  {% endfor %}
+</table>{% endif %}
+{% endblock %}

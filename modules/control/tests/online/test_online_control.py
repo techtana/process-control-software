@@ -80,6 +80,8 @@ def test_limits_bind_and_are_reported():
     far = {o: v + 50.0 for o, v in zip(plant.outputs, plant.nominal)}
     ctrl = OnlineController(setup.recipe, setup.tool, limits_for(setup, 0.5),
                             ControllerConfig(targets=far, gain=gain_dict(plant)))
+    step = setup.line.run_lot(setup.recipe)
+    ctrl.observe(step.run, step.measurements)
     rec = ctrl.recommend()
     assert set(rec.at_limit) == set(plant.setpoints)
     assert all(abs(v) == pytest.approx(0.5) for v in rec.offsets.values())
@@ -166,3 +168,18 @@ def test_records_become_an_event_table_for_the_offline_toolkit():
     assert y[first, 0] == pytest.approx(steps[first].measurements[0].mean)
     assert et.frame["timestamp"].iloc[1] - et.frame["timestamp"].iloc[0] == timedelta(
         seconds=900).total_seconds()
+
+
+def test_no_move_before_the_first_measured_run():
+    setup = build_line(**LINE)
+    plant = setup.plant
+    ctrl = OnlineController(setup.recipe, setup.tool, limits_for(setup), ControllerConfig(
+        targets=dict(zip(plant.outputs, plant.nominal)), gain=gain_dict(plant)))
+    first = ctrl.recommend()
+    assert all(v == 0.0 for v in first.offsets.values()) and first.at_limit == ()
+    step = setup.line.run_lot(setup.recipe)
+    assert ctrl.observe(step.run, step.measurements)
+    after = ctrl.recommend()
+    assert after.at_limit == ()
+    for o, t in zip(plant.outputs, plant.nominal):
+        assert after.predicted[o] == pytest.approx(t, abs=0.1)   # move penalty: nearly

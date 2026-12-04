@@ -194,7 +194,9 @@ In order of need:
    checks); signing people in is part of item 3.
 3. A service around the runtime: sign-in through the site's single sign-on,
    a scheduler for `tick`, an API, and a simple screen for holds, alarms,
-   tickets and pending changes.
+   tickets and pending changes. **Done 2026-12-02**
+   ([plan](2026-12-02-site-service.md)); Docker image still to be built on a
+   machine with Docker.
 4. Storage for several writers and larger volumes (a database for records,
    object storage for traces), with backups.
 5. A pilot on one tool: control off, then on, following the playbooks; then

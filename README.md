@@ -6,8 +6,9 @@ playbooks for the people who run it.
 
 **Status** first complete build, as of 2026-12-02. Every module in the
 [reference design](docs/reference-design.md) has a first version and runs end
-to end on a simulated line. Nothing has run on real equipment yet, and there
-is no service, user interface or sign-in screen. **License** proprietary.
+to end on a simulated line, behind a site service with single sign-on, an API
+and an operator screen. Nothing has run on real equipment yet.
+**License** proprietary.
 
 ## Summary
 
@@ -37,6 +38,7 @@ of shared records, so a site can use, replace or adjust each one on its own.
 | [`modules/resources/`](modules/resources/README.md) | `mfg_resources` | Budget, tool-time and material allocation; order timing |
 | [`modules/workbench/`](modules/workbench/README.md) | `mfg_workbench` | Engineers' analysis: run tables, experiment design and analysis, an AI skill |
 | [`runtime/`](runtime/README.md) | `mfg_runtime` | The site: equipment and every module wired together |
+| [`service/`](service/README.md) | `mfg_service` | Single sign-on, JSON API, operator screen and the automatic loop; Docker files |
 | [`sim/`](sim/README.md) | `mfg_sim` | A simulated tool, measurement station and line |
 | [`playbooks/`](playbooks/README.md) | — | Roles and procedures: changes, releases, alarms, maintenance, quality, resources |
 | `tests/` | — | Rules across the repository, and end-to-end tests |
@@ -82,7 +84,7 @@ You need Python 3.10 or newer and Git.
    pip install -r requirements-dev.txt
    ```
 
-3. Run every test. All 247 should pass, in about a minute:
+3. Run every test. All 270 should pass, in about a minute:
 
    ```bash
    pytest
@@ -91,6 +93,8 @@ You need Python 3.10 or newer and Git.
 4. Read [`runtime/tests/test_site.py`](runtime/tests/test_site.py): a whole
    site on the simulated line, from commissioning to a fault, a hold, a
    ticket and a restart.
+5. To run the service with its screen, see the
+   [operations manual](docs/manuals/operations.md).
 
 ## Rules that hold everywhere
 
@@ -114,12 +118,10 @@ You need Python 3.10 or newer and Git.
 
 - **Not yet run on real equipment.** There is no tool adapter for a real
   interface (SECS/GEM, OPC UA); `SimEquipment` shows what one must do.
-- **Libraries, not a service.** A site calls `Site.tick` and
-  `Site.process_next` from its own loop. No scheduler, API or user interface.
-- **No authentication yet.** Roles and permissions are enforced, but the
-  caller passes the user ID; the service that signs people in (through the
-  site's single sign-on) is not built. Until it is, the library must not be
-  reachable by anyone but that service.
+- **One service process per site,** no high availability. If it stops, tools
+  keep their last adjustment and nothing is dispatched until it is back.
+- **The Docker image has not been built yet** (no Docker on the development
+  machine); the service itself is tested and was run locally.
 - **Single-process storage.** One JSON-lines file per module and `.npy`
   files for traces, with one writer. Fine for a pilot, not for a large line.
 - **Simulation only.** All thresholds and results come from the simulated
@@ -134,8 +136,8 @@ You need Python 3.10 or newer and Git.
 
 1. Pick the first real tool interface and write its adapter (open decision).
 2. Run a pilot on one tool with control off, then on, using the playbooks.
-3. A service with sign-in, an API and a simple operator screen (users and
-   roles are done).
+3. Build and run the Docker image on a plant server with the real identity
+   provider (the service is done).
 4. Storage for several writers (a database) once the pilot proves the records.
 5. The control toolkit's own list: back-test on real data, fix the
    gain-mismatch bias.

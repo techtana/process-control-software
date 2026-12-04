@@ -1,0 +1,30 @@
+# One site service on one plant server.
+#   cp .env.example .env      # then fill in the secrets
+#   cp site.example.toml site.toml   # then set your identity provider
+#   docker compose run --rm site mfg-service bootstrap --config /config/site.toml \
+#       --admin admin-1="First Admin" --admin admin-2="Second Admin"
+#   docker compose up -d
+#
+# TLS: put the plant's reverse proxy in front and forward to port 8000. The
+# service sets secure cookies and trusts X-Forwarded-* headers from the proxy.
+
+services:
+  site:
+    build:
+      context: ..
+      dockerfile: service/Dockerfile
+    image: mfg-site-service:0.1.0
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - site-data:/data
+      - ./site.toml:/config/site.toml:ro
+    ports:
+      - "127.0.0.1:8000:8000"      # reach it through the reverse proxy only
+    # Exactly one container per site folder: the service locks the folder and
+    # a second copy would refuse to start.
+    deploy:
+      replicas: 1
+
+volumes:
+  site-data:

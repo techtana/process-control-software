@@ -9,6 +9,24 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-02: site service
+
+- **One service process owns a site folder,** with one lock around the
+  runtime and an operating-system lock on the folder. Rejected: several
+  workers, which the single-writer logs cannot support.
+- **Generic OpenID Connect, written on httpx2 and joserfc.** Owner's choice of
+  OIDC; Authlib dropped because its HTTP integration is deprecated in the
+  installed version. Roles come only from suite accounts, never from the
+  provider's groups.
+- **Server-rendered pages without a JavaScript framework** (owner's choice);
+  engineering set-up stays in the API.
+- **Controllers are stored and re-attached on start** (`ControllerSetting`
+  record), so a restart never silently stops control.
+- **The online controller does not move before its first measurement.** It
+  previously drove setpoints to their limits on the first lot.
+- **Shutdown collects what equipment already reported** before releasing the
+  site folder.
+
 ## 2026-12-02: users and roles
 
 - **Permissions are checked in the runtime, not in the modules.** Modules
