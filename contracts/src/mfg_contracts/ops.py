@@ -151,3 +151,28 @@ class FacilityReading(Record):
                 and math.isfinite(self.value), "FacilityReading.value must be a finite number")
         self._set("value", float(self.value))
         self._set("measured_at", utc(self.measured_at, "FacilityReading.measured_at"))
+
+
+@dataclass(frozen=True, kw_only=True)
+class ControllerSetting(Record):
+    """A controller attached to (or detached from) one tool and recipe.
+
+    ``settings`` is the controller's configuration as a JSON object string,
+    so the runtime can re-attach the same controller after a restart. The
+    latest copy for a (tool, recipe) wins; ``active=False`` means detached.
+    """
+
+    tool_id: str
+    recipe_id: str
+    settings: str
+    attached_by: str
+    attached_at: datetime
+    active: bool = True
+
+    def __post_init__(self) -> None:
+        for name in ("tool_id", "recipe_id", "attached_by"):
+            require_id(getattr(self, name), f"ControllerSetting.{name}")
+        require(isinstance(self.settings, str) and self.settings.strip().startswith("{"),
+                "ControllerSetting.settings must be a JSON object string")
+        require(isinstance(self.active, bool), "ControllerSetting.active must be True or False")
+        self._set("attached_at", utc(self.attached_at, "ControllerSetting.attached_at"))

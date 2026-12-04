@@ -17,3 +17,9 @@ venv/
 # locally generated outputs (keep the placeholder)
 artifacts/*
 !artifacts/.gitkeep
+
+# site service: local secrets and data
+service/.env
+service/site.toml
+service/dev/
+.claude/launch.json

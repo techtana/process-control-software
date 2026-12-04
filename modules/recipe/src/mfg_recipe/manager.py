@@ -75,6 +75,10 @@ class RecipeManager:
 
     # ----- reading -----
 
+    def recipe_ids(self) -> tuple[str, ...]:
+        """Every recipe that has at least one version, sorted."""
+        return tuple(sorted({rid for rid, _ in self._history}))
+
     def get(self, recipe_id: str, version: int) -> RecipeVersion:
         """The current state of one version."""
         try:

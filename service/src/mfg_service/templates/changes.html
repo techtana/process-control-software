@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Changes{% endblock %}
+{% block content %}
+<h1>Changes</h1>
+
+<section>
+  <h2>Waiting for a decision</h2>
+  {% if not pending %}<p class="muted">Nothing waiting.</p>{% endif %}
+  {% for c in pending %}
+  <div class="card">
+    <p><a href="/changes/{{ c.change_id }}"><b>{{ c.change_id }}</b></a> · {{ c.target_kind }} <code>{{ c.target_id }}</code> · proposed by {{ c.proposed_by }}</p>
+    <p>{{ c.summary }}</p>
+    {% if can("approve:" ~ c.target_kind) and c.proposed_by != me.user_id %}
+    <form method="post" action="/ui/changes/{{ c.change_id }}/approve" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Note <input name="note" size="30"></label>
+      <button>Approve</button>
+    </form>
+    <form method="post" action="/ui/changes/{{ c.change_id }}/reject" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Reason <input name="note" size="30" required></label>
+      <button class="secondary">Reject</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+
+{% if kinds %}
+<section>
+  <h2>Propose a change</h2>
+  <form method="post" action="/ui/changes" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Kind <select name="target_kind">
+      {% for k in kinds %}<option>{{ k }}</option>{% endfor %}
+    </select></label>
+    <label>Target <input name="target_id" required placeholder="e.g. PROC-A@2"></label>
+    <label>What and why <textarea name="summary" required rows="3"></textarea></label>
+    <button>Propose</button>
+  </form>
+  <p class="muted">Targets: recipe <code>RECIPE@VERSION</code>; adjustment_limits <code>RECIPE</code>; control_limits <code>CHART-ID</code>; fdc_model <code>TOOL|RECIPE|BASELINE-RUNS</code>; standing_approval <code>adjustment:control</code>; user_access <code>USER-ID</code>.</p>
+</section>
+{% endif %}
+
+<section>
+  <h2>Recently decided</h2>
+  <table>
+    <tr><th>Change</th><th>Kind</th><th>Target</th><th>Status</th><th>Decided by</th></tr>
+    {% for c in recent %}
+    <tr><td><a href="/changes/{{ c.change_id }}">{{ c.change_id }}</a></td><td>{{ c.target_kind }}</td>
+      <td><code>{{ c.target_id }}</code></td><td>{{ c.status.value }}</td><td>{{ c.decided_by or '' }}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

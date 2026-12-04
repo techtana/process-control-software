@@ -7,6 +7,7 @@
 # Test file names must be unique across the repository.
 
 [tool.pytest.ini_options]
-testpaths = ["contracts/tests", "sim/tests", "runtime/tests", "modules/*/tests", "tests"]
+testpaths = ["contracts/tests", "sim/tests", "runtime/tests", "service/tests",
+             "modules/*/tests", "tests"]
 addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning"]

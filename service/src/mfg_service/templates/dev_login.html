@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Developer sign-in{% endblock %}
+{% block content %}
+<h1>Developer sign-in</h1>
+<p class="flash error">Developer mode: anyone on this machine can sign in as anyone. This page only exists when the service is bound to 127.0.0.1.</p>
+{% if not users %}
+<p>No accounts yet. Create the first administrators with <code>mfg-service bootstrap</code>.</p>
+{% else %}
+<form method="post" action="/dev-login" class="stack">
+  <label>Sign in as <select name="user_id">
+    {% for u in users %}<option value="{{ u.user_id }}">{{ u.user_id }} ({{ u.roles|join(', ') }})</option>{% endfor %}
+  </select></label>
+  <button>Sign in</button>
+</form>
+{% endif %}
+{% endblock %}

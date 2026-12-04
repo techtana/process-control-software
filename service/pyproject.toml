@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mfg-service"
+version = "0.1.0"
+description = "Site service: single sign-on, a JSON API and an operator screen around the production-system runtime."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+dependencies = [
+    "mfg-runtime>=0.1.0",
+    "mfg-contracts>=0.4.0",
+    "mfg-access>=0.1.0",
+    "mfg-sim>=0.1.0",
+    "fastapi>=0.165",
+    "uvicorn[standard]>=0.55",
+    "jinja2>=3.1",
+    "httpx2>=2.17",
+    "joserfc>=1.8",
+    "itsdangerous>=2.2",
+    "python-multipart>=0.0.20",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7.0"]
+
+[project.scripts]
+mfg-service = "mfg_service.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mfg_service = ["templates/*.html", "static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

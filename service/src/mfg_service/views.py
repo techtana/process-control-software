@@ -1,0 +1,142 @@
+"""Read-only views of the site, shared by the API and the screens. Plain dicts."""
+
+from __future__ import annotations
+
+from mfg_contracts import Severity
+from mfg_runtime import Site, SiteError
+
+PERMISSIONS = ("draft_recipe", "release_hold", "attach_controller")
+CHANGE_KINDS = ("recipe", "adjustment_limits", "control_limits", "fdc_model",
+                "standing_approval", "procedure", "user_access")
+
+
+def me(site: Site, uid: str) -> dict:
+    acct = site.access.user(uid)
+    perms = site.access.policy.permissions(acct.roles) if acct else frozenset()
+    return {"user_id": uid, "display_name": acct.display_name if acct else uid,
+            "roles": list(acct.roles) if acct else [], "permissions": sorted(perms)}
+
+
+def can(site: Site, uid: str, permission: str) -> bool:
+    return site.access.has(uid, permission)
+
+
+def status(site: Site, health) -> dict:
+    out = dict(site.status())
+    out["loop"] = {
+        "started_at": health.started_at.isoformat() if health.started_at else None,
+        "last_tick": health.last_tick.isoformat() if health.last_tick else None,
+        "dispatched": health.dispatched, "skipped_on_hold": health.skipped_on_hold,
+        "errors": health.errors, "last_error": health.last_error}
+    out["tools"] = sorted(site.tools)
+    return out
+
+
+def recent_alarms(site: Site, limit: int = 100, severity: Severity | None = None):
+    found = [a for a in reversed(site.alarms())
+             if severity is None or a.severity is severity]
+    return found[:limit]
+
+
+def runs(site: Site, tool: str | None, limit: int) -> list[dict]:
+    out = []
+    for r in reversed(site.collection.runs(tool_id=tool)[-limit:]):
+        meas = {m.parameter: round(m.mean, 6) for m in site.collection.measurements(run_id=r.run_id)}
+        out.append({"run_id": r.run_id, "lot_id": r.lot_id, "tool_id": r.tool_id,
+                    "recipe": f"{r.recipe_id}@{r.recipe_version}",
+                    "adjustment_id": r.adjustment_id, "started_at": r.started_at.isoformat(),
+                    "setpoints_used": dict(r.setpoints_used), "results": meas})
+    return out
+
+
+def recipes(site: Site) -> list[dict]:
+    out = []
+    for rid in site.recipes.recipe_ids():
+        released = site.recipes.released(rid)
+        versions = site.recipes.versions(rid)
+        out.append({"recipe_id": rid, "tool_type": versions[0].tool_type,
+                    "versions": len(versions),
+                    "released": released.version if released else None})
+    return out
+
+
+def recipe(site: Site, recipe_id: str) -> dict:
+    versions = site.recipes.versions(recipe_id)
+    if not versions:
+        raise SiteError(f"no recipe {recipe_id!r}")
+    limits = site.recipes.limits(recipe_id)
+    adjustments = {}
+    for tool_id in site.tools:
+        adj = site.recipes.adjustment(tool_id, recipe_id)
+        if adj is not None:
+            adjustments[tool_id] = adj.to_dict()
+    return {"recipe_id": recipe_id, "versions": [v.to_dict() for v in versions],
+            "limits": limits.to_dict() if limits else None, "adjustments": adjustments}
+
+
+def tool(site: Site, tool_id: str) -> dict:
+    if tool_id not in site.tools:
+        raise SiteError(f"no tool {tool_id!r}")
+    controllers = []
+    for (tid, rid), ctrl in site.controllers.items():
+        if tid != tool_id:
+            continue
+        last = ctrl.last
+        controllers.append({
+            "recipe_id": rid, "recipe_version": ctrl.recipe.version,
+            "observed_runs": ctrl.observed, "skipped_runs": len(ctrl.skipped),
+            "disturbance": {o: float(v) for o, v in zip(ctrl.outputs, ctrl.estimator.d_hat)},
+            "last_offsets": dict(last.offsets) if last else None,
+            "at_limit": list(last.at_limit) if last else []})
+    fdc = []
+    for rid in site.recipes.recipe_ids():
+        n = site.fdc.baseline_size(tool_id, rid)
+        if n or site.fdc.is_fitted(tool_id, rid):
+            fdc.append({"recipe_id": rid, "baseline_runs": n,
+                        "fitted": site.fdc.is_fitted(tool_id, rid)})
+    return {"tool_id": tool_id, "tool_type": site.tools[tool_id].tool_type,
+            "holds": [h.to_dict() for h in site.holds.active(tool_id)],
+            "controllers": controllers, "anomaly_models": fdc,
+            "charts": [c.chart_id for c in site.spc.charts() if c.tool_id in (None, tool_id)],
+            "open_tickets": [t.to_dict() for t in site.tickets.open_tickets(tool_id)]}
+
+
+def chart(site: Site, chart_id: str) -> dict:
+    limits = next((c for c in site.spc.charts() if c.chart_id == chart_id), None)
+    if limits is None:
+        raise SiteError(f"no chart {chart_id!r}")
+    return {"limits": limits.to_dict(), "points": list(site.spc.points(chart_id))}
+
+
+def chart_svg(points, center: float, sigma: float, lsl=None, usl=None,
+              width: int = 640, height: int = 160) -> str:
+    """A small control chart as inline SVG (server-drawn, no JavaScript)."""
+    pts = list(points)[-100:]
+    lines = [center - 3 * sigma, center + 3 * sigma] + [v for v in (lsl, usl) if v is not None]
+    lo = min([*pts, *lines]) if pts else center - 4 * sigma
+    hi = max([*pts, *lines]) if pts else center + 4 * sigma
+    span = (hi - lo) or 1.0
+    pad = 8
+
+    def y(v):
+        return pad + (hi - v) / span * (height - 2 * pad)
+
+    def x(i):
+        return pad + i * (width - 2 * pad) / max(len(pts) - 1, 1)
+
+    parts = [f'<svg viewBox="0 0 {width} {height}" class="chart" role="img" '
+             f'aria-label="control chart">']
+    for v, cls in [(center, "center"), (center - 3 * sigma, "limit"),
+                   (center + 3 * sigma, "limit"), (lsl, "spec"), (usl, "spec")]:
+        if v is not None:
+            parts.append(f'<line class="{cls}" x1="{pad}" x2="{width - pad}" '
+                         f'y1="{y(v):.1f}" y2="{y(v):.1f}"/>')
+    if pts:
+        path = " ".join(f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(pts))
+        parts.append(f'<polyline class="data" points="{path}"/>')
+        for i, v in enumerate(pts):
+            out = abs(v - center) > 3 * sigma
+            parts.append(f'<circle class="{"out" if out else "pt"}" cx="{x(i):.1f}" '
+                         f'cy="{y(v):.1f}" r="{3 if out else 2}"/>')
+    parts.append("</svg>")
+    return "".join(parts)

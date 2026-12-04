@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased — Site service (2026-12-02)
+
+270 tests pass (247 before).
+
+### Added
+- `service/` (`mfg_service` 0.1.0): OpenID Connect sign-in with PKCE, bearer
+  tokens for API clients, signed sessions with CSRF protection, the JSON API
+  at `/api/v1`, the operator screen, `/healthz`, the automatic loop, the
+  `mfg-service` command (run, check-config, bootstrap), Dockerfile, compose
+  file and example configuration.
+- `mfg_contracts` 0.4.0: `ControllerSetting`.
+- Runtime: controllers are stored and re-attached on start
+  (`Site.detach_controller` added); the site folder is locked
+  (`SiteLock`, `SiteLocked`, `Site.close`); `SimEquipment.fast_forward`.
+- `RecipeManager.recipe_ids()`; `OnlineController.last`.
+- `docs/manuals/operations.md`.
+
+### Fixed
+- The online controller no longer moves before its first measured run.
+- Unfitted anomaly baselines survive a restart.
+
 ## Unreleased — Users and roles (2026-12-02)
 
 247 tests pass (236 before).
@@ -14,6 +35,7 @@
 - Playbooks: default permissions and the account-change procedure.
 
 ### Changed (breaking for runtime callers)
+
 - Every people-facing runtime method takes the acting user's ID first:
   `release_recipe`, `rollback_recipe`, `retire_recipe`,
   `set_adjustment_limits`, `set_control_limits`, `fit_fdc`,

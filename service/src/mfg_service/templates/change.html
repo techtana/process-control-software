@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ change.change_id }}{% endblock %}
+{% block content %}
+<h1>{{ change.change_id }} <small>{{ change.status.value }}</small></h1>
+<p>{{ change.target_kind }} <code>{{ change.target_id }}</code>{% if change.automatic %} · automatic{% endif %}</p>
+<p>{{ change.summary }}</p>
+
+{% if change.status.value == "approved" and change.target_kind in ("standing_approval", "procedure") and can("apply:" ~ change.target_kind) %}
+<form method="post" action="/ui/changes/{{ change.change_id }}/apply" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button>Put in force</button>
+</form>
+{% endif %}
+{% if change.status.value == "applied" and can("apply:" ~ change.target_kind) %}
+<form method="post" action="/ui/changes/{{ change.change_id }}/roll-back" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Reason <input name="note" required size="40"></label>
+  <button class="secondary">Roll back</button>
+</form>
+{% endif %}
+
+<h2>History</h2>
+<table>
+  <tr><th>Status</th><th>By</th><th>When (UTC)</th><th>Note</th></tr>
+  {% for h in history %}
+  <tr><td>{{ h.status.value }}</td>
+    <td>{{ h.decided_by if h.status.value != "proposed" else h.proposed_by }}</td>
+    <td>{{ (h.applied_at or h.decided_at or h.proposed_at).strftime('%Y-%m-%d %H:%M') }}</td>
+    <td>{{ h.decision_note }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

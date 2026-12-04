@@ -49,6 +49,16 @@ class SimEquipment:
         self._order = itertools.count()
         self.true_outputs: dict[str, dict] = {}       # for tests only
 
+    def fast_forward(self, runs: int, recipe) -> None:
+        """Advance the simulated line past runs already recorded at this site.
+
+        A restarted service creates a fresh simulator, which would start again
+        at lot 1 and reuse run IDs the site has already stored. Replaying the
+        recorded number of runs (and discarding them) continues the numbering.
+        """
+        for _ in range(runs):
+            self.line.run_lot(recipe)
+
     def _push(self, at: datetime, record: Record) -> None:
         heapq.heappush(self._queue, (at, next(self._order), record))
 

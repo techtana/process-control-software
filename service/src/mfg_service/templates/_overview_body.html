@@ -1,0 +1,63 @@
+<section class="tiles">
+  <div class="tile {{ 'bad' if holds else '' }}"><b>{{ holds|length }}</b> tools on hold</div>
+  <div class="tile"><b>{{ status.open_tickets }}</b> open tickets</div>
+  <div class="tile"><b>{{ status.pending_changes }}</b> changes waiting</div>
+  <div class="tile {{ 'warn' if status.held_records or status.subscriber_errors else '' }}">
+    <b>{{ status.held_records + status.subscriber_errors }}</b> data problems</div>
+</section>
+
+<section>
+  <h2>Holds</h2>
+  {% if not holds %}<p class="muted">No tool is on hold.</p>{% endif %}
+  {% for h in holds %}
+  <div class="card bad">
+    <p><b>{{ h.tool_id }}</b> held by {{ h.placed_by }} at {{ h.placed_at.strftime('%Y-%m-%d %H:%M') }} UTC</p>
+    <p>{{ h.reason }}</p>
+    {% if can("release_hold") %}
+    <form method="post" action="/ui/holds/{{ h.hold_id }}/release" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>What was found and done <input name="note" required size="40"></label>
+      <button>Release {{ h.hold_id }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+
+<section>
+  <h2>Recent alarms</h2>
+  {% if not alarms %}<p class="muted">No warnings or critical alarms.</p>{% else %}
+  <table>
+    <tr><th>When (UTC)</th><th>Severity</th><th>Source</th><th>Tool or asset</th><th>Message</th></tr>
+    {% for a in alarms %}
+    <tr class="{{ a.severity.value }}">
+      <td>{{ a.raised_at.strftime('%m-%d %H:%M') }}</td><td>{{ a.severity.value }}</td>
+      <td>{{ a.source }}</td><td>{{ a.tool_id or '' }}</td><td>{{ a.message }}</td></tr>
+    {% endfor %}
+  </table>{% endif %}
+</section>
+
+<section class="two">
+  <div>
+    <h2>Ticket backlog</h2>
+    {% if not backlog %}<p class="muted">No open tickets.</p>{% else %}
+    <table>
+      <tr><th>Priority</th><th>Asset</th><th>Title</th><th>Status</th></tr>
+      {% for t in backlog %}
+      <tr><td>P{{ t.priority }}</td><td>{{ t.asset_id }}</td><td>{{ t.title }}</td><td>{{ t.status.value }}</td></tr>
+      {% endfor %}
+    </table>{% endif %}
+  </div>
+  <div>
+    <h2>Changes waiting for a decision</h2>
+    {% if not pending %}<p class="muted">Nothing waiting.</p>{% else %}
+    <ul>{% for c in pending %}
+      <li><a href="/changes/{{ c.change_id }}">{{ c.change_id }}</a> {{ c.target_kind }} {{ c.target_id }}: {{ c.summary }}</li>
+    {% endfor %}</ul>{% endif %}
+  </div>
+</section>
+
+<section>
+  <h2>Tools</h2>
+  <p>{% for t in tools %}<a class="chip" href="/tools/{{ t }}">{{ t }}</a> {% endfor %}</p>
+</section>

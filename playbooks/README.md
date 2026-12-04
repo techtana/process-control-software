@@ -67,8 +67,8 @@ the refusal (**enforced**). The default role names and permissions are in
 
 ## Daily operations review
 
-Once per shift, the operations lead reads `Site.status()` and the lists behind
-it, and makes sure each item has an owner:
+Once per shift, the operations lead reads the service's **Overview** screen
+(or `GET /api/v1/status`), and makes sure each item has an owner:
 
 1. Active holds, and why each tool is held.
 2. Critical and warning alarms since the last review.

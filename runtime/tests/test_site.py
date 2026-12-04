@@ -10,7 +10,8 @@ from mfg_change import STANDING_KIND, standing_target
 from mfg_contracts import (AccessDenied, ChangeStatus, FacilityReading, JsonlLog,
                            ParameterDef, Severity, ToolDef)
 from mfg_recipe import ADJUSTMENT_KIND, LIMITS_KIND, RECIPE_KIND, RecipeError
-from mfg_runtime import FDC_MODEL_KIND, SimEquipment, Site, SiteError, ToolOnHold
+from mfg_runtime import (FDC_MODEL_KIND, SimEquipment, Site, SiteError, SiteLocked,
+                         ToolOnHold)
 from mfg_sim import EPOCH, Fault, build_line
 from mfg_spc import LIMITS_KIND as CHART_KIND, estimate_limits
 from r2r_control.online import ControllerConfig
@@ -125,7 +126,9 @@ def test_a_commissioned_site_controls_detects_holds_and_restarts(tmp_path):
     assert hold.placed_by == "fdc"
     fdc_alarms = [a for a in site.alarms()
                   if a.source == "fdc" and a.severity is not Severity.INFO]
-    assert fdc_alarms[0].run_id.endswith("R000151")
+    # caught within its first two runs; a run whose setpoints fall outside the
+    # anomaly baseline is not judged, which can delay detection by one run
+    assert fdc_alarms[0].run_id.endswith(("R000151", "R000152"))
     assert fdc_alarms[-1].severity is Severity.CRITICAL and "s1." in fdc_alarms[-1].message
     ticket = site.tickets.open_tickets(tool)[0]
     assert ticket.priority == 1 and ticket.opened_by == "fdc"
@@ -145,13 +148,17 @@ def test_a_commissioned_site_controls_detects_holds_and_restarts(tmp_path):
 
     # restart: everything is rebuilt from the site folder
     status = site.status()
+    with pytest.raises(SiteLocked):
+        Site(tmp_path, [setup.tool], clock=clock)       # one process per site folder
+    site.close()
     again = Site(tmp_path, [setup.tool], equipment=[site.equipment[tool]], clock=clock,
                  facility_assets=[])
     assert again.fdc.is_fitted(tool, RECIPE)
     assert again.spc.points("Y0-T1") == site.spc.points("Y0-T1")
     assert len(again.alarms()) == len(site.alarms())
     assert again.status()["holds"] == status["holds"] == []
-    ctrl = again.attach_controller("eng-1", tool, RECIPE, config(setup.plant))
+    ctrl = again.controllers[(tool, RECIPE)]               # re-attached on start
+    assert ctrl.config == config(setup.plant)
     assert ctrl.observed == site.controllers[(tool, RECIPE)].observed
     assert ctrl.estimator.d_hat == pytest.approx(site.controllers[(tool, RECIPE)].estimator.d_hat)
 
@@ -252,3 +259,33 @@ def test_account_changes_are_changes_and_deactivation_takes_effect(tmp_path):
     assert [a.active for a in site.access.history("approver-1")] == [True, False]
     applied = [x for x in site.changes.all() if x.target_kind == USER_ACCESS_KIND]
     assert all(x.status is ChangeStatus.APPLIED for x in applied if x.target_id != "admin-2")
+
+
+def test_a_detached_controller_stays_detached_after_restart(tmp_path):
+    site, setup, clock = build(tmp_path)
+    tool = setup.tool.tool_id
+    commission(site, setup)
+    site.attach_controller("eng-1", tool, RECIPE, config(setup.plant))
+    with pytest.raises(AccessError):
+        site.detach_controller("technician-1", tool, RECIPE)
+    site.detach_controller("eng-1", tool, RECIPE)
+    with pytest.raises(SiteError, match="no controller"):
+        site.detach_controller("eng-1", tool, RECIPE)
+    site.close()
+    with Site(tmp_path, [setup.tool], clock=clock) as again:
+        assert again.controllers == {}
+    with Site(tmp_path, [setup.tool], clock=clock) as again:   # the lock was released
+        assert again.status()["holds"] == []
+
+
+def test_an_unfitted_anomaly_baseline_survives_a_restart(tmp_path):
+    site, setup, clock = build(tmp_path)
+    tool = setup.tool.tool_id
+    commission(site, setup)
+    run(site, clock, tool, 12, 0)
+    n = site.fdc.baseline_size(tool, RECIPE)
+    assert n == 11
+    site.close()
+    with Site(tmp_path, [setup.tool], clock=clock) as again:
+        assert again.fdc.baseline_size(tool, RECIPE) == n
+        assert not again.fdc.is_fitted(tool, RECIPE)

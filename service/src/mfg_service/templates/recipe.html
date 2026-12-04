@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ r.recipe_id }}{% endblock %}
+{% block content %}
+<h1>{{ r.recipe_id }}</h1>
+
+<h2>Versions</h2>
+<table>
+  <tr><th>Version</th><th>Status</th><th>Setpoints</th><th>Created by</th><th>Change</th></tr>
+  {% for v in r.versions %}
+  <tr class="{{ 'current' if v.status == 'released' else '' }}">
+    <td>v{{ v.version }}</td><td>{{ v.status }}</td>
+    <td>{% for k, x in v.setpoints.items() %}<code>{{ k }}={{ '%.4g'|format(x) }}</code> {% endfor %}</td>
+    <td>{{ v.created_by }}</td>
+    <td>{% if v.change_id %}<a href="/changes/{{ v.change_id }}">{{ v.change_id }}</a>{% endif %}</td></tr>
+  {% endfor %}
+</table>
+
+{% if can("apply:recipe") %}
+<section class="two">
+  <form method="post" action="/ui/recipes/{{ r.recipe_id }}/release" class="stack">
+    <h3>Release a version</h3>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Version <input name="version" type="number" min="1" required></label>
+    <label>Approved change <input name="change_id" required placeholder="CHG-000123"></label>
+    <button>Release</button>
+  </form>
+  <form method="post" action="/ui/recipes/{{ r.recipe_id }}/rollback" class="stack">
+    <h3>Roll back to the previous release</h3>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Approved change <input name="change_id" required placeholder="CHG-000124"></label>
+    <button class="secondary">Roll back</button>
+  </form>
+</section>
+{% endif %}
+
+<h2>Adjustment limits</h2>
+{% if r.limits %}<p>{% for k, x in r.limits.max_offset.items() %}<code>{{ k }} ±{{ x }}</code> {% endfor %}
+  (<a href="/changes/{{ r.limits.change_id }}">{{ r.limits.change_id }}</a>)</p>
+{% else %}<p class="muted">None: no automatic adjustment is allowed.</p>{% endif %}
+
+<h2>Adjustments in force</h2>
+{% if not r.adjustments %}<p class="muted">None.</p>{% endif %}
+{% for tool, a in r.adjustments.items() %}
+<p><a href="/tools/{{ tool }}">{{ tool }}</a>: {% for k, x in a.offsets.items() %}<code>{{ k }} {{ '%+.4g'|format(x) }}</code> {% endfor %}
+  ({{ a.adjustment_id }})</p>
+{% endfor %}
+{% endblock %}

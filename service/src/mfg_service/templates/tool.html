@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ t.tool_id }}{% endblock %}
+{% block content %}
+<h1>{{ t.tool_id }} <small>{{ t.tool_type }}</small></h1>
+
+{% for h in t.holds %}<p class="flash error">On hold: {{ h.reason }} (<a href="/">release from the overview</a>)</p>{% endfor %}
+
+<h2>Controllers</h2>
+{% if not t.controllers %}<p class="muted">No controller attached.</p>{% endif %}
+{% for c in t.controllers %}
+<div class="card">
+  <p><b>{{ c.recipe_id }}</b> v{{ c.recipe_version }} · {{ c.observed_runs }} runs learned from{% if c.skipped_runs %}, {{ c.skipped_runs }} skipped{% endif %}</p>
+  <p>Last offsets: {% if c.last_offsets %}{% for k, x in c.last_offsets.items() %}<code>{{ k }} {{ '%+.3g'|format(x) }}</code> {% endfor %}{% else %}none yet{% endif %}</p>
+  {% if c.at_limit %}<p class="warn">At an approved limit: {{ c.at_limit|join(', ') }}. Consider a new recipe version.</p>{% endif %}
+</div>
+{% endfor %}
+
+<h2>SPC charts</h2>
+{% if not charts %}<p class="muted">No charts for this tool.</p>{% endif %}
+{% for c in charts %}
+<figure>
+  <figcaption>{{ c.id }} · {{ c.parameter }} · {{ c.n }} points</figcaption>
+  {{ c.svg|safe }}
+</figure>
+{% endfor %}
+
+<h2>Anomaly models</h2>
+{% if not t.anomaly_models %}<p class="muted">No baseline collected yet.</p>{% endif %}
+<ul>{% for m in t.anomaly_models %}
+  <li>{{ m.recipe_id }}: {{ 'fitted' if m.fitted else 'collecting baseline' }}, {{ m.baseline_runs }} baseline runs</li>
+{% endfor %}</ul>
+
+<h2>Recent runs</h2>
+<table>
+  <tr><th>Run</th><th>Lot</th><th>Recipe</th><th>Adjustment</th><th>Results</th></tr>
+  {% for r in runs %}
+  <tr><td>{{ r.run_id }}</td><td>{{ r.lot_id }}</td><td>{{ r.recipe }}</td><td>{{ r.adjustment_id or '' }}</td>
+    <td>{% for k, x in r.results.items() %}<code>{{ k }}={{ '%.4g'|format(x) }}</code> {% endfor %}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

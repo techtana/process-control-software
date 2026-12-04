@@ -1,0 +1,35 @@
+# Site service configuration for one plant server (Docker).
+# Secrets are not in this file: set MFG_SESSION_SECRET and MFG_OIDC_CLIENT_SECRET
+# (or MFG_SESSION_SECRET_FILE / MFG_OIDC_CLIENT_SECRET_FILE).
+# Check it with:  mfg-service check-config --config site.toml
+
+[site]
+folder = "/data/site"                 # every log and trace; back this up
+# master_data = "/config/master.jsonl" # tools and facility assets as ToolDef records
+
+[equipment]
+kind = "sim"                          # "sim" until a real tool adapter exists; "none" for no equipment
+seed = 0
+
+[loop]
+tick_seconds = 10                     # how often equipment is polled
+
+# Run the next lot automatically on these tools (simulated line only, for now).
+[[loop.dispatch]]
+tool = "SIM-TOOL-01"
+recipe = "PROC-A"
+every_seconds = 60
+
+[auth]
+mode = "oidc"
+issuer = "https://login.example.com/your-tenant"          # your identity provider
+client_id = "production-site-service"
+redirect_url = "https://site-service.plant.example/auth/callback"
+user_claim = "preferred_username"     # this claim must equal the suite account's user ID
+api_audience = ""                     # set to accept bearer tokens from API clients
+
+[server]
+host = "0.0.0.0"
+port = 8000
+session_hours = 8
+secure_cookies = true                 # false only for plain-http testing

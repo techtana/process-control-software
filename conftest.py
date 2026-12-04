@@ -10,6 +10,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent
 _paths = [ROOT / "contracts" / "src", ROOT / "sim" / "src", ROOT / "runtime" / "src",
+          ROOT / "service" / "src",
           *sorted((ROOT / "modules").glob("*/src")), ROOT / "modules" / "control"]
 for p in reversed(_paths):
     if p.exists() and str(p) not in sys.path:

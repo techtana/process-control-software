@@ -87,6 +87,7 @@ class OnlineController:
                                    100.0 * np.eye(n))
         self.observed = 0
         self.skipped: list[tuple[str, str]] = []
+        self.last: Recommendation | None = None       # the most recent recommendation
         self._offsets = np.zeros(len(self.setpoints))
         self._set_recipe(recipe, limits)
 
@@ -164,12 +165,20 @@ class OnlineController:
         return True
 
     def recommend(self, incoming: Mapping[str, float] | None = None) -> Recommendation:
-        """Offsets for the next run. ``incoming`` is the next lot's incoming measurements."""
+        """Offsets for the next run. ``incoming`` is the next lot's incoming measurements.
+
+        Until the first measured run has been observed the disturbance is
+        unknown, so the recipe runs unchanged (zero offsets): no data, no move.
+        """
         x = self._incoming_vector(incoming)
         ff = None if x is None or x.size == 0 else self.F @ x
         d = self.estimator.d_hat
         u_prev = self.r + self._offsets
-        u = self.mpc.move(self.mpc.disturbance_trajectory(d), self.target, u_prev, ff_now=ff)
+        if self.observed == 0:
+            u = self.r.copy()
+        else:
+            u = self.mpc.move(self.mpc.disturbance_trajectory(d), self.target, u_prev,
+                              ff_now=ff)
         u = np.clip(u, self.u_lower, self.u_upper)
         self._offsets = u - self.r
         predicted = self.M @ self._offsets + d + (0.0 if ff is None else ff)
@@ -177,8 +186,9 @@ class OnlineController:
         at_limit = tuple(s for s, ui, lo, hi, w in zip(self.setpoints, u, self.u_lower,
                                                         self.u_upper, span)
                          if min(ui - lo, hi - ui) <= 1e-6 * w and hi > lo)
-        return Recommendation(
+        self.last = Recommendation(
             offsets={s: float(v) for s, v in zip(self.setpoints, self._offsets)},
             predicted={o: float(v) for o, v in zip(self.outputs, predicted)},
             disturbance={o: float(v) for o, v in zip(self.outputs, d)},
             at_limit=at_limit)
+        return self.last
