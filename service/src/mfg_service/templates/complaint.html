@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ r.complaint.complaint_id }}{% endblock %}
+{% block content %}
+<h1>{{ r.complaint.complaint_id }} <small>{{ r.complaint.customer_id }} · {{ r.complaint.product_id }}</small></h1>
+<p>{{ r.complaint.description }}</p>
+{% if r.missing_lots %}<p class="flash error">Not found at this site: {{ r.missing_lots|join(', ') }}. Check the lot IDs with the customer first.</p>{% endif %}
+
+<h2>What the complained lots share</h2>
+<p class="muted">A factor every lot shares is a lead, not a cause.</p>
+<table>
+  <tr><th>Factor</th><th>Values (lots having it)</th></tr>
+  {% for factor, vals in r.shared.items() %}
+  <tr><td>{{ factor|replace('_', ' ') }}</td>
+    <td>{% for v, n in vals %}<code>{{ v }}</code> ({{ n }}) {% else %}<span class="muted">none</span>{% endfor %}</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Containment</h2>
+{% if not r.containment %}<p class="muted">No material lot is shared by every complained lot.</p>{% endif %}
+{% for ml, lots in r.containment.items() %}
+<p>Every product lot that used <b>{{ ml }}</b>: {% for l in lots %}<a href="/quality?lot={{ l }}">{{ l }}</a> {% endfor %}</p>
+{% endfor %}
+
+<h2>Lots</h2>
+{% for lot_id, t in r.lots.items() %}
+<p><a href="/quality?lot={{ lot_id }}">{{ lot_id }}</a>: {{ t.runs|length }} runs, recipes {{ t.recipe_versions|join(', ') }}, materials {{ t.material_lots|join(', ') or 'none' }}, {{ t.alarms|length }} alarms</p>
+{% endfor %}
+{% endblock %}

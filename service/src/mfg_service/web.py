@@ -176,3 +176,78 @@ async def account(request: Request, change_id: str):
         return site.change_account(uid, change_id, display_name=name,
                                    roles=roles or None, active=active).user_id
     return await _act(request, action, "Account {result} updated.", "/accounts")
+
+
+# ----- tickets -----
+
+@router.get("/tickets")
+def tickets(request: Request):
+    return _page(request, "tickets.html", lambda site, uid: {
+        "backlog": site.tickets.backlog(), "ageing": site.tickets.ageing(),
+        "assets": sorted(site.tools)})
+
+
+@router.post("/ui/tickets")
+async def open_ticket(request: Request):
+    return await _act(request, lambda site, uid, f: site.open_ticket(
+        uid, title=str(f["title"]), asset_id=str(f["asset_id"]).strip(),
+        priority=int(f["priority"])).ticket_id, "Opened {result}.", "/tickets")
+
+
+@router.post("/ui/tickets/{ticket_id}/start")
+async def start_ticket(request: Request, ticket_id: str):
+    return await _act(request, lambda site, uid, f: site.start_ticket(uid, ticket_id).ticket_id,
+                      "{result} started.", "/tickets")
+
+
+@router.post("/ui/tickets/{ticket_id}/close")
+async def close_ticket(request: Request, ticket_id: str):
+    return await _act(request, lambda site, uid, f: site.close_ticket(
+        uid, ticket_id, resolution=str(f.get("resolution", "")),
+        cancelled=f.get("cancelled") == "yes").ticket_id, "{result} closed.", "/tickets")
+
+
+# ----- quality -----
+
+@router.get("/quality")
+def quality(request: Request, lot: str = ""):
+    def build(site, uid):
+        found, error = None, None
+        if lot.strip():
+            try:
+                found = views.lot(site, lot.strip())
+            except Exception as exc:              # noqa: BLE001 - shown on the page
+                error = str(exc)
+        spec_charts = [c.chart_id for c in site.spc.charts()
+                       if c.lsl is not None or c.usl is not None]
+        return {"lot_id": lot.strip(), "found": found, "error": error,
+                "spec_charts": spec_charts,
+                "complaints": site.complaints(20), "suppliers": views.supplier_scores(site)}
+    return _page(request, "quality.html", build)
+
+
+@router.get("/quality/complaints/{complaint_id}")
+def complaint(request: Request, complaint_id: str):
+    return _page(request, "complaint.html",
+                 lambda site, uid: {"r": views.investigation(site, complaint_id)})
+
+
+@router.post("/ui/quality/lots/{lot_id}/release")
+async def release_lot(request: Request, lot_id: str):
+    return await _act(request, lambda site, uid, f: site.release_lot(uid, lot_id).decision.value,
+                      "Lot decision: {result}.", f"/quality?lot={lot_id}")
+
+
+@router.post("/ui/quality/complaints")
+async def record_complaint(request: Request):
+    from datetime import datetime, timezone
+    from mfg_contracts import Complaint
+
+    def action(site, uid, f):
+        lots = tuple(x for x in str(f["lot_ids"]).replace(",", " ").split() if x)
+        c = Complaint(complaint_id=str(f["complaint_id"]).strip(),
+                      customer_id=str(f["customer_id"]).strip(),
+                      product_id=str(f["product_id"]).strip(), lot_ids=lots,
+                      description=str(f["description"]), received_at=datetime.now(timezone.utc))
+        return site.record_complaint(uid, c).complaint_id
+    return await _act(request, action, "Recorded complaint {result}.", "/quality")

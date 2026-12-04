@@ -76,6 +76,16 @@ Each account is a `user_access` change request (see the
 A person who signs in without an account sees "No access", and the attempt
 is recorded.
 
+## Facility sensor feed
+
+Facility readings reach the service through `POST /api/v1/facility/readings`,
+sent by a system account with the `facility_feed` role, normally with a bearer
+token from your identity provider (set `auth.api_audience`). Create the
+account like any other (step 5), with that single role. The facility assets
+and their limits go in the master-data file (`site.master_data`), as `ToolDef`
+records whose `tool_type` starts with `facility:`. Readings are judged and
+not stored; the alarms they raise are.
+
 ## Health and monitoring
 
 - `GET /healthz` returns 200 while the loop is running and has collected

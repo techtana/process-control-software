@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Quality{% endblock %}
+{% block content %}
+<h1>Quality</h1>
+
+<section>
+  <h2>Look up a product lot</h2>
+  <form method="get" action="/quality" class="inline">
+    <label>Lot <input name="lot" value="{{ lot_id }}" required placeholder="LOT-000123"></label>
+    <button>Show</button>
+  </form>
+  {% if error %}<p class="flash error">{{ error }}</p>{% endif %}
+  {% if found %}{% set t = found.trace %}
+  <div class="card">
+    <p><b>{{ t.lot_id }}</b> · {{ t.runs|length }} runs on {{ t.tools|join(', ') }} · recipes {{ t.recipe_versions|join(', ') }}</p>
+    <p>Materials: {{ t.material_lots|join(', ') or 'none recorded' }}{% if t.suppliers %} (suppliers {{ t.suppliers|join(', ') }}){% endif %}</p>
+    <p>Adjustments: {{ t.adjustments|length }} · alarms on its runs: {{ t.alarms|length }}</p>
+    {% for a in t.alarms %}<p class="warn">{{ a.severity }} · {{ a.message }}</p>{% endfor %}
+    <h3>Decisions</h3>
+    {% if not found.dispositions %}<p class="muted">Not decided yet.</p>{% endif %}
+    <ul>{% for d in found.dispositions %}
+      <li><b>{{ d.decision }}</b> by {{ d.decided_by }} at {{ d.decided_at[:16] }}{% if d.reasons %}: {{ d.reasons|join('; ') }}{% endif %}</li>
+    {% endfor %}</ul>
+    {% if can("release_lot") %}
+      {% if spec_charts %}
+      <form method="post" action="/ui/quality/lots/{{ t.lot_id }}/release" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button>Decide release</button>
+        <span class="muted">Uses the specification limits on charts {{ spec_charts|join(', ') }}.</span>
+      </form>
+      {% else %}
+      <p class="muted">No approved SPC chart has specification limits yet, so the release must
+        be decided through the API with the specifications
+        (<code>POST /api/v1/quality/lots/{{ t.lot_id }}/release</code>).</p>
+      {% endif %}
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Complaints</h2>
+  {% if not complaints %}<p class="muted">None recorded.</p>{% else %}
+  <table>
+    <tr><th>Complaint</th><th>Customer</th><th>Product</th><th>Lots</th><th>Received (UTC)</th></tr>
+    {% for c in complaints %}
+    <tr><td><a href="/quality/complaints/{{ c.complaint_id }}">{{ c.complaint_id }}</a></td><td>{{ c.customer_id }}</td>
+      <td>{{ c.product_id }}</td><td>{{ c.lot_ids|join(', ') }}</td><td>{{ c.received_at.strftime('%Y-%m-%d') }}</td></tr>
+    {% endfor %}
+  </table>{% endif %}
+  {% if can("record_complaint") %}
+  <form method="post" action="/ui/quality/complaints" class="stack">
+    <h3>Record a complaint</h3>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Complaint ID <input name="complaint_id" required></label>
+    <label>Customer <input name="customer_id" required></label>
+    <label>Product <input name="product_id" required></label>
+    <label>Lots (separated by spaces or commas) <input name="lot_ids" required></label>
+    <label>What the customer reports <textarea name="description" required rows="3"></textarea></label>
+    <button>Record</button>
+  </form>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Suppliers</h2>
+  {% if not suppliers %}<p class="muted">No material lots received yet.</p>{% else %}
+  <table>
+    <tr><th>Supplier</th><th>Lots</th><th>Accepted</th><th>Held</th><th>Rejected</th><th>Certificate minus our measurement</th></tr>
+    {% for s in suppliers %}
+    <tr><td>{{ s.supplier_id }}</td><td>{{ s.lots }}</td><td>{{ s.accepted }}</td><td>{{ s.held }}</td><td>{{ s.rejected }}</td>
+      <td>{% for p, b in s.coa_bias.items() %}<code>{{ p }} {{ '%+.3g'|format(b) }}</code> (n={{ s.coa_pairs[p] }}) {% endfor %}</td></tr>
+    {% endfor %}
+  </table>{% endif %}
+</section>
+{% endblock %}

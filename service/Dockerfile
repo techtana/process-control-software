@@ -14,7 +14,8 @@ COPY service ./service
 RUN pip install ./contracts ./sim \
         ./modules/access ./modules/change ./modules/recipe ./modules/collection \
         ./modules/traces ./modules/spc ./modules/fdc ./modules/facility \
-        ./modules/maintenance "./modules/control[online]" ./runtime ./service \
+        ./modules/maintenance ./modules/quality "./modules/control[online]" \
+        ./runtime ./service \
  && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin mfg \
  && mkdir -p /data /config && chown mfg /data
 

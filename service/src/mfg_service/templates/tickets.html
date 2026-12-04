@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Tickets{% endblock %}
+{% block content %}
+<h1>Tickets</h1>
+<p class="muted">Open tickets by priority:
+{% for p, row in ageing.items() %}P{{ p }}: {{ row.open }} (oldest {{ '%.0f'|format(row.oldest_hours) }} h){% if not loop.last %} · {% endif %}{% else %}none{% endfor %}</p>
+
+{% if not backlog %}<p class="muted">No open tickets.</p>{% endif %}
+{% for t in backlog %}
+<div class="card {{ 'bad' if t.priority == 1 else '' }}">
+  <p><b>{{ t.ticket_id }}</b> · P{{ t.priority }} · {{ t.asset_id }} · {{ t.status.value }}{% if t.assignee %} · {{ t.assignee }}{% endif %}
+    · opened {{ t.opened_at.strftime('%Y-%m-%d %H:%M') }} UTC by {{ t.opened_by }}</p>
+  <p>{{ t.title }}</p>
+  {% if can("work_tickets") %}
+    {% if t.status.value == "open" %}
+    <form method="post" action="/ui/tickets/{{ t.ticket_id }}/start" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button>Start</button>
+    </form>
+    {% endif %}
+    <form method="post" action="/ui/tickets/{{ t.ticket_id }}/close" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Resolution <input name="resolution" required size="34"></label>
+      <label class="check"><input type="checkbox" name="cancelled" value="yes"> false alarm / cancel</label>
+      <button class="secondary">Close</button>
+    </form>
+  {% endif %}
+</div>
+{% endfor %}
+
+{% if can("open_ticket") %}
+<section>
+  <h2>Open a ticket</h2>
+  <form method="post" action="/ui/tickets" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Tool or asset <input name="asset_id" required list="assets"></label>
+    <datalist id="assets">{% for a in assets %}<option value="{{ a }}">{% endfor %}</datalist>
+    <label>What is wrong <input name="title" required></label>
+    <label>Priority <select name="priority">
+      <option value="1">1: tool down or unsafe</option><option value="2">2: degraded</option>
+      <option value="3" selected>3: planned</option><option value="4">4: when possible</option>
+    </select></label>
+    <button>Open ticket</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

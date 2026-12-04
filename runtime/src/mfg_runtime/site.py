@@ -44,12 +44,18 @@ from typing import Callable, Iterable, Iterator, Mapping
 from mfg_access import USER_ACCESS_KIND, AccessControl, Policy
 from mfg_change import ChangeLog
 from mfg_collection import Collector
-from mfg_contracts import (Alarm, ChangeStatus, ControllerSetting, FacilityReading, JsonlLog,
-                           Measurement, RecipeAdjustment, Record, Severity, SqliteStore,
-                           ToolDef, TraceRef)
+from mfg_contracts import (Alarm, CertificateValue, ChangeRequest, ChangeStatus, Complaint,
+                           ControllerSetting,
+                           FacilityReading, JsonlLog, MaterialLot, MaterialUse, Measurement,
+                           QualityDisposition, RecipeAdjustment, Record, Run, Severity,
+                           SqliteStore, ToolDef, TraceRef)
+from mfg_contracts.store import index_of
 from mfg_facility import FacilityMonitor
 from mfg_fdc import FdcMonitor
 from mfg_maintenance import TicketQueue
+from mfg_quality import (ComplaintReport, Genealogy, LotTrace, MaterialSpec, ParameterSpec,
+                         SupplierScore, inspect_material, investigate, release_lot,
+                         supplier_scorecard)
 from mfg_recipe import ADJUSTMENT_KIND, Dispatch, RecipeError, RecipeManager
 from mfg_spc import SpcMonitor
 from mfg_traces import TraceStore
@@ -64,7 +70,7 @@ FDC_MODEL_KIND = "fdc_model"
 
 #: The named logs of a site.
 LOG_NAMES = ("access", "changes", "recipes", "collection", "spc", "alarms", "holds",
-             "tickets", "controllers")
+             "tickets", "controllers", "quality")
 #: Runs replayed into a controller when it is attached or re-attached.
 CONTROLLER_REPLAY_RUNS = 500
 
@@ -352,6 +358,155 @@ class Site:
         self.access.check(actor, "release_hold", hold_id)
         return self.holds.release(hold_id, by=actor, note=note)
 
+    # ----- maintenance tickets -----
+
+    def open_ticket(self, actor: str, *, title: str, asset_id: str, priority: int):
+        self.access.check(actor, "open_ticket", asset_id)
+        return self.tickets.open(title=title, asset_id=asset_id, priority=priority,
+                                 opened_by=actor)
+
+    def start_ticket(self, actor: str, ticket_id: str):
+        self.access.check(actor, "work_tickets", ticket_id)
+        return self.tickets.start(ticket_id, assignee=actor)
+
+    def close_ticket(self, actor: str, ticket_id: str, *, resolution: str,
+                     cancelled: bool = False):
+        self.access.check(actor, "work_tickets", ticket_id)
+        return self.tickets.close(ticket_id, resolution=resolution, cancelled=cancelled)
+
+    # ----- quality -----
+
+    def receive_material(self, actor: str, lot: MaterialLot,
+                         certificate: Iterable[CertificateValue] = ()) -> MaterialLot:
+        """Record a received material lot and its supplier certificate values."""
+        self.access.check(actor, "receive_material", lot.material_lot_id)
+        q = self._logs["quality"]
+        if q.latest(MaterialLot, material_lot_id=lot.material_lot_id) is not None:
+            raise SiteError(f"material lot {lot.material_lot_id!r} is already recorded")
+        certificate = list(certificate)
+        wrong = [c.parameter for c in certificate if c.material_lot_id != lot.material_lot_id]
+        if wrong:
+            raise SiteError(f"certificate values {wrong} are for another material lot")
+        q.append(lot, *certificate)
+        return lot
+
+    def inspect_material(self, actor: str, material_lot_id: str, spec: MaterialSpec,
+                         measurements: Iterable[Measurement]) -> QualityDisposition:
+        """Record our measurements of a material lot and decide accept, hold or reject."""
+        self.access.check(actor, "inspect_material", material_lot_id)
+        q = self._logs["quality"]
+        lot = q.latest(MaterialLot, material_lot_id=material_lot_id)
+        if lot is None:
+            raise SiteError(f"no material lot {material_lot_id!r}; receive it first")
+        measurements = list(measurements)
+        wrong = [m.measurement_id for m in measurements if m.lot_id != material_lot_id]
+        if wrong:
+            raise SiteError(f"measurements {wrong} are for another lot")
+        if measurements:
+            q.append(*measurements)
+        decision = inspect_material(
+            lot, spec, q.find(CertificateValue, material_lot_id=material_lot_id),
+            q.find(Measurement, lot_id=material_lot_id), decided_by=actor,
+            decided_at=self.clock())
+        q.append(decision)
+        return decision
+
+    def release_lot(self, actor: str, lot_id: str,
+                    final_specs: dict[str, ParameterSpec] | None = None) -> QualityDisposition:
+        """Decide whether a finished product lot may ship, and record the decision.
+
+        Without ``final_specs`` the specification limits of the approved SPC
+        charts that apply to the lot's runs are used.
+        """
+        self.access.check(actor, "release_lot", lot_id)
+        self.collection.lot(lot_id)
+        runs = self.collection.lot_history(lot_id)
+        if final_specs is None:
+            final_specs = {}
+            for lim in self.spc.charts():
+                if lim.lsl is None and lim.usl is None:
+                    continue
+                if any(lim.matches(lim.parameter, r.tool_id, r.recipe_id) for r in runs):
+                    final_specs[lim.parameter] = ParameterSpec(lsl=lim.lsl, usl=lim.usl)
+            if not final_specs:
+                raise SiteError(f"lot {lot_id!r} has no final specifications: give them, "
+                                "or approve SPC charts with specification limits")
+        alarms = [a for r in runs for log in (self._logs["spc"], self._alarm_log)
+                  for a in log.find(Alarm, run_id=r.run_id)]
+        decision = release_lot(lot_id, runs, self.collection.measurements(lot_id=lot_id),
+                               alarms, self.holds.all(), final_specs, decided_by=actor,
+                               decided_at=self.clock())
+        self._logs["quality"].append(decision)
+        return decision
+
+    def material_lot(self, material_lot_id: str) -> MaterialLot:
+        lot = self._logs["quality"].latest(MaterialLot, material_lot_id=material_lot_id)
+        if lot is None:
+            raise SiteError(f"no material lot {material_lot_id!r}")
+        return lot
+
+    def dispositions(self, subject_id: str) -> list[QualityDisposition]:
+        """Every quality decision on a material or product lot, oldest first."""
+        return self._logs["quality"].find(QualityDisposition, subject_id=subject_id)
+
+    def record_complaint(self, actor: str, complaint: Complaint) -> Complaint:
+        self.access.check(actor, "record_complaint", complaint.complaint_id)
+        q = self._logs["quality"]
+        if q.latest(Complaint, complaint_id=complaint.complaint_id) is not None:
+            raise SiteError(f"complaint {complaint.complaint_id!r} is already recorded")
+        q.append(complaint)
+        return complaint
+
+    def complaints(self, limit: int = 50) -> list[Complaint]:
+        return self._logs["quality"].find(Complaint, newest_first=True, limit=limit)
+
+    def investigate_complaint(self, complaint_id: str) -> ComplaintReport:
+        complaint = self._logs["quality"].latest(Complaint, complaint_id=complaint_id)
+        if complaint is None:
+            raise SiteError(f"no complaint {complaint_id!r}")
+        return investigate(complaint, Genealogy(self._genealogy_records(complaint.lot_ids)))
+
+    def lot_trace(self, lot_id: str) -> LotTrace:
+        """What touched a product lot: runs, recipes, adjustments, changes, alarms, materials."""
+        self.collection.lot(lot_id)
+        return Genealogy(self._genealogy_records([lot_id])).trace(lot_id)
+
+    def supplier_scores(self) -> dict[str, SupplierScore]:
+        q = self._logs["quality"]
+        return supplier_scorecard(q.find(MaterialLot), q.find(QualityDisposition),
+                                  q.find(CertificateValue), q.find(Measurement))
+
+    def _genealogy_records(self, lot_ids) -> list[Record]:
+        """Only the records a genealogy of these lots needs, looked up, not scanned."""
+        found: dict[tuple, Record] = {}
+
+        def add(r):
+            if r is not None:                      # one copy per record identity
+                found.setdefault((type(r).__name__, *index_of(r)), r)
+
+        materials = set()
+        for lot_id in lot_ids:
+            for run in self.collection.lot_history(lot_id):
+                add(run)
+                if run.adjustment_id:
+                    adj = self._logs["recipes"].latest(RecipeAdjustment,
+                                                       adjustment_id=run.adjustment_id)
+                    add(adj)
+                    if adj is not None:
+                        add(self._logs["changes"].latest(ChangeRequest, change_id=adj.change_id))
+                for log in (self._logs["spc"], self._alarm_log):
+                    for a in log.find(Alarm, run_id=run.run_id):
+                        add(a)
+                for use in self.collection.material_uses(run.run_id):
+                    add(use)
+                    materials.add(use.material_lot_id)
+        for ml in materials:
+            add(self._logs["quality"].latest(MaterialLot, material_lot_id=ml))
+            for use in self._logs["collection"].find(MaterialUse, material_lot_id=ml):
+                add(use)
+                add(self._logs["collection"].latest(Run, run_id=use.run_id))
+        return list(found.values())
+
     # =================================================================
     # The automatic loop
     # =================================================================
@@ -391,7 +546,12 @@ class Site:
         eq.process(dispatch)
         return dispatch
 
-    def ingest_facility(self, readings: Iterable[FacilityReading]) -> list[Alarm]:
+    def ingest_facility(self, actor: str, readings: Iterable[FacilityReading]) -> list[Alarm]:
+        """Judge facility sensor readings sent by a feed account (``feed_facility``).
+
+        Readings are not stored; the alarms they raise are.
+        """
+        self.access.check(actor, "feed_facility", "facility")
         out = []
         for r in readings:
             for alarm in self.facility.observe(r):

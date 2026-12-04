@@ -2,6 +2,12 @@
 
 ## Releasing a lot to ship
 
+On the service's **Quality** page, look the lot up and choose **Decide
+release**; it judges the lot against the specification limits of the
+approved SPC charts. Without such charts, decide through the API with the
+specifications (`POST /api/v1/quality/lots/{lot}/release`). Every decision is
+recorded, with who made it.
+
 `release_lot(...)` decides from the records:
 
 - **Reject** if a final measurement is out of specification.
@@ -20,7 +26,8 @@ the lot list matches the dispositions.
 
 ## A complaint or return
 
-1. **Record** it as a `Complaint` with the lot IDs the customer gives.
+1. **Record** it on the **Quality** page with the lot IDs the customer
+   gives. The complaint's page is the first-pass investigation below.
 2. **First pass, same day.** `investigate(complaint, Genealogy(site records))`
    lists, for the complained lots, what they share: material lots, suppliers,
    recipe versions and tools. A factor shared by every lot is a lead, not a

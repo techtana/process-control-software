@@ -14,7 +14,9 @@ RECIPE = "PROC-A"
 SECRET = "s" * 40
 STAFF = {"eng-1": ("process_engineer", "process_control_engineer", "equipment_engineer"),
          "approver-1": ("change_approver",),
-         "technician-1": ("technician",)}
+         "technician-1": ("technician",),
+         "quality-1": ("quality_engineer",),
+         "feed-1": ("facility_feed",)}
 
 
 class Clock:

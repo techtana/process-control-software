@@ -20,6 +20,7 @@ dependencies = [
     "mfg-fdc>=0.1.0",
     "mfg-maintenance>=0.1.0",
     "mfg-facility>=0.1.0",
+    "mfg-quality>=0.1.0",
     "r2r-control[online]>=0.3.0",
 ]
 
@@ -33,5 +34,5 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Run from this folder without installing: every project this one imports.
-pythonpath = ["src", "../contracts/src", "../sim/src", "../modules/access/src", "../modules/change/src", "../modules/recipe/src", "../modules/collection/src", "../modules/traces/src", "../modules/spc/src", "../modules/fdc/src", "../modules/facility/src", "../modules/maintenance/src", "../modules/control/src"]
+pythonpath = ["src", "../contracts/src", "../sim/src", "../modules/access/src", "../modules/change/src", "../modules/recipe/src", "../modules/collection/src", "../modules/traces/src", "../modules/spc/src", "../modules/fdc/src", "../modules/facility/src", "../modules/maintenance/src", "../modules/quality/src", "../modules/control/src"]
 addopts = "-q"

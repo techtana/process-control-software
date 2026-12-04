@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from mfg_access import USER_ACCESS_KIND, AccessError
+from mfg_quality import ParameterSpec
 from mfg_change import STANDING_KIND, standing_target
 from mfg_contracts import (AccessDenied, ChangeStatus, FacilityReading, JsonlLog,
                            ParameterDef, Severity, ToolDef)
@@ -41,7 +42,9 @@ def build(folder, faults=(), clock=None, seed=41):
 
 STAFF = {"eng-1": ("process_engineer", "process_control_engineer", "equipment_engineer"),
          "approver-1": ("change_approver",),
-         "technician-1": ("technician",)}
+         "technician-1": ("technician",),
+         "quality-1": ("quality_engineer",),
+         "feed-1": ("facility_feed",)}
 
 
 def add_account(site, user_id, roles, **kw):
@@ -210,7 +213,7 @@ def test_spc_critical_alarm_holds_the_tool(tmp_path):
 def test_facility_alarms_open_tickets_but_never_hold_tools(tmp_path):
     site, setup, clock = build(tmp_path)
     clock.now = EPOCH
-    alarms = site.ingest_facility([FacilityReading(asset_id="EXH-1", sensor="pressure",
+    alarms = site.ingest_facility("feed-1", [FacilityReading(asset_id="EXH-1", sensor="pressure",
                                                    value=-50.0, measured_at=EPOCH)])
     assert alarms[0].severity is Severity.CRITICAL
     assert site.tickets.open_tickets("EXH-1")[0].priority == 1
@@ -347,3 +350,89 @@ def test_opening_a_large_site_reads_no_log_in_full(tmp_path, monkeypatch):
         assert again.controllers[(tool, RECIPE)].estimator.d_hat == pytest.approx(estimate)
         assert again.status()["pending_changes"] == 0
         assert len(again.recent_alarms(10)) <= 10
+
+
+def test_tickets_are_worked_by_people_with_the_right(tmp_path):
+    site, setup, _ = build(tmp_path)
+    t = site.open_ticket("eng-1", title="Replace probe", asset_id="SIM-TOOL-01", priority=3)
+    with pytest.raises(AccessError, match="work_tickets"):
+        site.start_ticket("quality-1", t.ticket_id)
+    assert site.start_ticket("technician-1", t.ticket_id).assignee == "technician-1"
+    done = site.close_ticket("technician-1", t.ticket_id, resolution="probe replaced")
+    assert not done.is_open
+    with pytest.raises(AccessError, match="feed_facility"):
+        site.ingest_facility("technician-1", [])
+
+
+def test_material_is_received_inspected_and_scored(tmp_path):
+    from mfg_contracts import CertificateValue, Decision, MaterialLot, Measurement
+    from mfg_quality import MaterialSpec, ParameterSpec
+    site, setup, clock = build(tmp_path)
+    clock.now = EPOCH
+    spec = MaterialSpec("HF-49", {"assay": ParameterSpec(48.5, 49.5, coa_tolerance=0.2)})
+    for i, (coa, ours) in enumerate([(49.0, 49.05), (49.4, 49.0)]):
+        ml = f"ML{i}"
+        site.receive_material("quality-1", MaterialLot(
+            material_lot_id=ml, material_id="HF-49", supplier_id="SUP1",
+            received_at=EPOCH, quantity=20), [CertificateValue(
+                material_lot_id=ml, parameter="assay", value=coa, issued_at=EPOCH)])
+        d = site.inspect_material("quality-1", ml, spec, [Measurement(
+            measurement_id=f"IQC-M{i}", lot_id=ml, parameter="assay", values=(ours,),
+            measured_at=EPOCH, source_tool_id="LAB")])
+    assert [x.decision for x in (*site.dispositions("ML0"), *site.dispositions("ML1"))] == [
+        Decision.ACCEPT, Decision.HOLD]
+    score = site.supplier_scores()["SUP1"]
+    assert score.lots == 2 and score.accepted == 1 and score.held == 1
+    with pytest.raises(SiteError, match="already recorded"):
+        site.receive_material("quality-1", MaterialLot(
+            material_lot_id="ML0", material_id="HF-49", supplier_id="SUP1",
+            received_at=EPOCH, quantity=1))
+    with pytest.raises(AccessError, match="receive_material"):
+        site.receive_material("eng-1", MaterialLot(
+            material_lot_id="ML9", material_id="HF-49", supplier_id="SUP1",
+            received_at=EPOCH, quantity=1))
+
+
+def test_lots_are_released_traced_and_complaints_investigated(tmp_path):
+    from mfg_contracts import Complaint, Decision, MaterialLot, MaterialUse
+    site, setup, clock = build(tmp_path)
+    tool = setup.tool.tool_id
+    commission(site, setup)
+    run(site, clock, tool, 12, 0)
+    plant = setup.plant
+    # a wide chart with specification limits on y0: the release rule uses them
+    site.set_control_limits("eng-1", approved(site, CHART_KIND, "Y0-SPEC"), parameter="y0",
+                            tool_id=tool, center=float(plant.nominal[0]), sigma=5.0,
+                            lsl=float(plant.nominal[0]) - 50, usl=float(plant.nominal[0]) + 50,
+                            rules=())
+    clock.now = EPOCH
+    site.receive_material("quality-1", MaterialLot(
+        material_lot_id="ML7", material_id="HF-49", supplier_id="SUP2", received_at=EPOCH,
+        quantity=10))
+    runs = site.collection.runs(tool_id=tool)
+    site.collection.ingest([MaterialUse(run_id=r.run_id, material_lot_id="ML7")
+                            for r in runs[2:5]])
+    lot = runs[3].lot_id
+
+    with pytest.raises(AccessError, match="release_lot"):
+        site.release_lot("eng-1", lot)
+    d = site.release_lot("quality-1", lot)
+    assert d.decision is Decision.ACCEPT and d.disposition_id == f"OQC-{lot}"
+    tight = site.release_lot("quality-1", lot,
+                             {"y0": ParameterSpec(usl=float(plant.nominal[0]) - 50)})
+    assert tight.decision is Decision.REJECT
+    assert [x.decision for x in site.dispositions(lot)] == [Decision.ACCEPT, Decision.REJECT]
+
+    t = site.lot_trace(lot)
+    assert [r.run_id for r in t.runs] == [runs[3].run_id]
+    assert t.material_lots == {"ML7"} and t.suppliers == {"SUP2"}
+    assert t.adjustments == [] and t.changes == []        # no controller in this test
+
+    c = Complaint(complaint_id="CP1", customer_id="CU", product_id="PRODUCT-A",
+                  lot_ids=(runs[2].lot_id, lot), description="field failures",
+                  received_at=EPOCH)
+    site.record_complaint("quality-1", c)
+    report = site.investigate_complaint("CP1")
+    assert report.shared["material_lots"] == [("ML7", 2)]
+    assert report.containment["ML7"] == tuple(sorted(r.lot_id for r in runs[2:5]))
+    assert site.complaints()[0].complaint_id == "CP1"
