@@ -17,6 +17,12 @@ Part of the [production system suite](../../README.md).
   is recorded in `subscriber_errors` and does not stop collection.
 - Answers run-tracking questions: `run`, `runs(tool_id=, recipe_id=, since=)`,
   `lot_history`, `measurements`, `incoming`, `traces`, `material_uses`.
+- For serialized production: `unit`, `units`, `unit_runs`, `test_results`,
+  `defects`, `components`, `where_used` (every finished unit containing a
+  component lot or sub-assembly, through sub-assemblies) and `unit_history`.
+  A test or defect naming a run must be for a unit that run processed, on the
+  same tool. Closing a defect is accepted as an update; any other change to a
+  stored record is refused.
 
 ## Limits
 

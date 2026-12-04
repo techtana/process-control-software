@@ -44,7 +44,7 @@ the refusal (**enforced**). The default role names and permissions are in
 |---|---|
 | Process engineer (`process_engineer`) | Draft recipes; propose and apply recipe, adjustment-limit and control-limit changes; propose procedures; release holds; open tickets |
 | Equipment engineer (`equipment_engineer`) | Propose and apply anomaly-model fits; propose procedures; release holds; open and work tickets |
-| Technician (`technician`) | Release holds; open and work tickets |
+| Technician (`technician`) | Release holds; open and work tickets; close defects (repaired, scrapped, false call) |
 | Process control engineer (`process_control_engineer`) | Propose and apply standing approvals and adjustment limits; attach controllers |
 | Change approver (`change_approver`) | Approve or reject recipe, limit, model, standing-approval and procedure changes |
 | Facility engineer (`facility_engineer`) | Propose procedures; open and work tickets |
@@ -52,6 +52,7 @@ the refusal (**enforced**). The default role names and permissions are in
 | Operations lead (`operations_lead`) | Approve and apply procedure changes; release holds; open and work tickets |
 | Administrator (`admin`) | Propose, approve and apply account changes only |
 | Facility feed (`facility_feed`) | Send facility sensor readings. For a system account, not a person |
+| Line feed (`line_feed`) | Send units, runs, component links, test results and defects from test stations and line systems. For a system account |
 
 ### Account changes
 

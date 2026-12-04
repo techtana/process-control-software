@@ -31,6 +31,7 @@ class Run(Record):
     started_at: datetime
     ended_at: datetime
     context: Mapping[str, str] = field(default_factory=dict)
+    unit_ids: tuple[str, ...] = ()       # serials processed in this run, if serialized
 
     def __post_init__(self) -> None:
         for name in ("run_id", "lot_id", "tool_id", "recipe_id"):
@@ -42,6 +43,11 @@ class Run(Record):
         require(set(self.setpoints_recommended) == set(self.setpoints_used),
                 f"run {self.run_id!r}: recommended and used setpoints name different parameters")
         self._set("context", frozen_map(self.context, "Run.context", str))
+        self._set("unit_ids", tuple(self.unit_ids))
+        for u in self.unit_ids:
+            require_id(u, "Run.unit_ids item")
+        require(len(set(self.unit_ids)) == len(self.unit_ids),
+                f"run {self.run_id!r} names a unit twice")
         self._set("started_at", utc(self.started_at, "Run.started_at"))
         self._set("ended_at", utc(self.ended_at, "Run.ended_at"))
         require(self.ended_at >= self.started_at, f"run {self.run_id!r} ends before it starts")

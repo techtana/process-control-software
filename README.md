@@ -12,6 +12,12 @@ and an operator screen. Nothing has run on real equipment yet.
 
 ## Summary
 
+**Target industry (2026-12-03):** consumer-device manufacturing: electronics
+(SMT) assembly, robotic and mechanical assembly, and test. The suite started
+from a semiconductor run-to-run toolkit and is being extended for serialized,
+discrete production; see the
+[consumer-device plan](docs/design/plans/2026-12-03-consumer-device-assembly.md).
+
 A production line needs more than a controller. It needs one place that holds
 every recipe, a way to collect what the tools report, control and detection on
 top of that data, quality checks on what comes in and goes out, a queue for
@@ -84,7 +90,7 @@ You need Python 3.10 or newer and Git.
    pip install -r requirements-dev.txt
    ```
 
-3. Run every test. All 302 should pass, in about a minute:
+3. Run every test. All 314 should pass, in about a minute:
 
    ```bash
    pytest

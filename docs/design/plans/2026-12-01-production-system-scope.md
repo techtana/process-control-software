@@ -216,8 +216,10 @@ In order of need:
 
 ## Open decisions for the owner
 
-1. **Which industry and scale first?** Asked again on 2026-12-02: not
-   decided yet; the suite stays on simulated equipment until it is. Semiconductor tools speak SECS/GEM;
+1. **Which industry and scale first?** Decided 2026-12-03: consumer-device
+   manufacturing (electronics and mechanical assembly, test). See the
+   [consumer-device plan](2026-12-03-consumer-device-assembly.md); the first
+   adapter is OPC UA or IPC-CFX depending on whether SMT is in-house. Semiconductor tools speak SECS/GEM;
    other industries use OPC UA or vendor interfaces. The contracts stay
    neutral, but the first real tool adapter cannot.
 2. **Name.** `process-control-software` and `r2r_control` no longer describe

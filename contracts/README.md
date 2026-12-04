@@ -3,7 +3,7 @@
 The shared records that the production-system modules exchange. Modules talk
 to each other only through these records.
 
-**Version** 0.5.0 · record layout version 1 · standard library only ·
+**Version** 0.6.0 · record layout version 1 · standard library only ·
 Python 3.10 or newer
 
 ## The records
@@ -28,6 +28,11 @@ Python 3.10 or newer
 | `MaterialUse` | A run used some of a material lot (links product to supplier) |
 | `QualityDisposition` | Accept, hold or reject for a material lot or a product lot, with reasons |
 | `Complaint` | A customer complaint or return naming product lots |
+| `Unit` | A serialized board, sub-assembly or device, in a work order (lot) and optionally a panel |
+| `Assembly` | A component lot or serialized sub-assembly went into a unit, at a position (e.g. `U12`) |
+| `TestResult` | One test step on one unit: pass or fail, value and limits, attempt number |
+| `Defect` | A defect found on a unit (code, location); closing it (repaired, scrapped, false call) is a new copy |
+| `UnitRun` | A unit went through a run (written by collection from `Run.unit_ids`) |
 | `UserAccount` | One version of a person's account: display name, roles, active, and the change that made it |
 | `AccessDenied` | An action refused for lack of permission: who, what, on what, why |
 

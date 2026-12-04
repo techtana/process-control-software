@@ -9,6 +9,22 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-03: consumer-device direction and serialized units
+
+- **Target industry: consumer devices** (owner's decision): electronics
+  assembly, robotic and mechanical assembly, test. SECS/GEM is out; the
+  interfaces are IPC-CFX for SMT lines and OPC UA for assembly and robot
+  stations. Plan: [consumer-device assembly](plans/2026-12-03-consumer-device-assembly.md).
+- **Serials, not lots, are the unit of tracking.** New records `Unit`,
+  `Assembly`, `TestResult`, `Defect`, `UnitRun`; `Run.unit_ids` names the
+  units a run processed. Lots stay, as work orders.
+- **A test result must agree with its own limits**, and a test or defect
+  naming a run must be for a unit that run processed on the same tool.
+- **Yield and attribute charts** (first-pass, rolled throughput, p- and
+  u-charts) join the existing continuous SPC rather than replace it.
+- **A line feed endpoint** accepts shared records from test stations, so a
+  line can be connected before an equipment adapter exists.
+
 ## 2026-12-03: anomaly baseline refresh
 
 - **Warn, then refit under change control.** When a quarter of recent runs go

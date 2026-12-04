@@ -67,6 +67,11 @@ INDEX: dict[str, tuple[str, ...]] = {
     "CertificateValue": ("material_lot_id", "parameter"),
     "QualityDisposition": ("disposition_id", "subject_id"),
     "Complaint": ("complaint_id",),
+    "Unit": ("unit_id", "lot_id", "panel_id", "product_id"),
+    "Assembly": ("parent_unit_id", "child_id", "run_id", "child_kind"),
+    "TestResult": ("result_id", "unit_id", "tool_id", "test_name"),
+    "Defect": ("defect_id", "unit_id", "tool_id", "code"),
+    "UnitRun": ("unit_id", "run_id"),
 }
 _N = 4                                  # index columns in the database
 

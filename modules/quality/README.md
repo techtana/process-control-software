@@ -5,6 +5,14 @@ Material and product quality. Part of the
 
 **Version** 0.1.0 · standard library and `mfg_contracts` only
 
+## Yield (serialized production)
+
+- `station_yields(test_results, by="tool_id" | "test_name")`: units, first-pass
+  and final pass per station or test.
+- `rolled_throughput_yield(yields)`: the product of first-pass yields.
+- `defects_per_unit` and `defect_pareto` (by code, location or station);
+  false calls are left out by default.
+
 ## Incoming material
 
 - `inspect_material`: accept, hold or reject a received material lot against
