@@ -87,13 +87,30 @@ is recorded.
 
 ## Backups
 
-Everything is in the `site-data` volume (`/data/site`): one JSON-lines log
-per module, and the trace files. Back it up daily. The logs are append-only,
-so a copy taken while the service runs is consistent up to its last complete
-line. To restore, stop the service, replace the volume's contents, and start.
+Everything is in the `site-data` volume (`/data/site`): the database
+`site.db` and the `traces` folder. Back up daily, while the service runs:
 
-Never edit the log files by hand: they are the audit trail, and a damaged line
-stops the service from starting (it names the line).
+```bash
+docker compose exec site mfg-service backup --config /config/site.toml --to /data/backup/site.db
+```
+
+The copy is consistent even while the service writes. Copy the `traces`
+folder too (any file copy works; trace files are written once and never
+changed). To restore, stop the service, put `site.db` and `traces` back, and
+start.
+
+Never edit the database by hand: it is the audit trail.
+
+### Sites created before 2026-12-03
+
+Those keep one JSON-lines file per module, and the service refuses to open
+them until they are migrated (once, with the service stopped):
+
+```bash
+docker compose run --rm site mfg-service migrate-storage --config /config/site.toml
+```
+
+The old files are kept, renamed to `*.jsonl.migrated`.
 
 ## Upgrading
 

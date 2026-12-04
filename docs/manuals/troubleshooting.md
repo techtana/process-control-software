@@ -15,7 +15,7 @@ pytest
 ```
 
 The first prints `0.1.0 0.3.0`. The second, in the repository root, ends with
-`270 passed`.
+`290 passed`.
 
 ## Problems
 
@@ -33,6 +33,8 @@ The first prints `0.1.0 0.3.0`. The second, in the repository root, ends with
 | `AccessError: '<user>' lacks '<permission>'` | The account's roles do not allow that action | Ask an administrator for the role through a `user_access` change, or ask someone who holds it. The refusal is recorded. |
 | `AccessError: ... has no account` or `... is deactivated` | The user ID is unknown or switched off (system names such as `fdc` never have accounts) | Use a person's active account. |
 | `SiteError: a change to an account cannot be decided by its own user` | You tried to approve a change to your own account | Another administrator must decide it. |
+| `SiteError: ... holds JSON-lines logs ...; migrate them first` | A site created before 2026-12-03 | Stop the service and run `mfg-service migrate-storage --config site.toml`. |
+| `ContractError: Run cannot be looked up by 'chamber'` | Code asked a store for a field that is not indexed | Use an index field (`INDEX` in `mfg_contracts.store`), or filter the results yourself. |
 | `SiteLocked: ... is already open in another process` | Another service, container or script has the site folder open | Stop the other one. Only one process may use a site folder. |
 | Service will not start: `MFG_SESSION_SECRET must be set` | The secret is missing or shorter than 32 characters | Set it in `.env`, or point `MFG_SESSION_SECRET_FILE` at a file. |
 | Service will not start: `auth.mode = 'dev' is only allowed with server.host on 127.0.0.1` | Developer sign-in on a reachable address | Use OIDC, or bind to 127.0.0.1. |

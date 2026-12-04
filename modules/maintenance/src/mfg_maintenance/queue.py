@@ -45,9 +45,8 @@ class TicketQueue:
         self._clock = clock
         self.sinks = list(sinks)
         self._tickets: dict[str, Ticket] = {}
-        for record in store:
-            if isinstance(record, Ticket):
-                self._tickets[record.ticket_id] = record
+        for record in store.current(Ticket):
+            self._tickets[record.ticket_id] = record
 
     def get(self, ticket_id: str) -> Ticket:
         try:

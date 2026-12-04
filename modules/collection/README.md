@@ -22,5 +22,7 @@ Part of the [production system suite](../../README.md).
 
 - Held records live in memory only. After a restart the sender must resend
   anything not in an `IngestReport.accepted` list.
-- In-process and single-writer. Latency is a function call; there is no
-  network service yet.
+- In-process and single-writer. Latency is a function call.
+- Nothing is cached: every question is a lookup in the store, so memory does
+  not grow with the number of lots. Use the SQLite store for real sites;
+  with the file or memory stores lookups scan.

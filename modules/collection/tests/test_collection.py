@@ -101,5 +101,26 @@ def test_state_is_rebuilt_from_the_file_but_held_records_are_not(tmp_path):
     c = Collector(JsonlLog(path))
     c.ingest([lot(), run(), meas(), meas(2, run_id="R7")])
     again = Collector(JsonlLog(path))
-    assert again.records() == c.records() and again.held() == ()
+    assert list(again.records()) == list(c.records()) and again.held() == ()
     assert again.ingest([meas()]).duplicates == [meas()]
+
+
+def test_sqlite_collector_answers_without_loading_the_log(tmp_path, monkeypatch):
+    from mfg_contracts import SqliteLog, SqliteStore
+    store = SqliteStore(tmp_path / "site.db")
+    c = Collector(store.log("collection"))
+    c.ingest([lot(), run(), meas()])
+    for i in range(2, 300):
+        c.ingest([lot(i), run(i, lot_id=f"L{i}"), meas(i, run_id=f"R{i}", lot_id=f"L{i}")])
+    store.close()
+
+    def no_full_scan(self):
+        raise AssertionError("the collector read the whole log")
+
+    monkeypatch.setattr(SqliteLog, "__iter__", no_full_scan)
+    again = Collector(SqliteStore(tmp_path / "site.db").log("collection"))
+    assert again.run("R150").lot_id == "L150"
+    assert [r.run_id for r in again.runs(tool_id="T1", limit=2)] == ["R298", "R299"]
+    assert again.measurements(run_id="R7")[0].measurement_id == "M7"
+    assert again.ingest([meas(7, run_id="R7", lot_id="L7")]).duplicates
+    assert again.run_count(tool_id="T1") == 299

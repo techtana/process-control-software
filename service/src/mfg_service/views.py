@@ -33,14 +33,12 @@ def status(site: Site, health) -> dict:
 
 
 def recent_alarms(site: Site, limit: int = 100, severity: Severity | None = None):
-    found = [a for a in reversed(site.alarms())
-             if severity is None or a.severity is severity]
-    return found[:limit]
+    return site.recent_alarms(limit, severity)
 
 
 def runs(site: Site, tool: str | None, limit: int) -> list[dict]:
     out = []
-    for r in reversed(site.collection.runs(tool_id=tool)[-limit:]):
+    for r in reversed(site.collection.runs(tool_id=tool, limit=limit)):
         meas = {m.parameter: round(m.mean, 6) for m in site.collection.measurements(run_id=r.run_id)}
         out.append({"run_id": r.run_id, "lot_id": r.lot_id, "tool_id": r.tool_id,
                     "recipe": f"{r.recipe_id}@{r.recipe_version}",

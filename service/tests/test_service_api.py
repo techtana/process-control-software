@@ -89,7 +89,8 @@ def test_permissions_csrf_and_refusals_through_the_api(tmp_path):
              {"version": 1, "change_id": change_id})
     assert r.status_code == 404 and "no recipe" in r.json()["detail"]
     assert client.get("/api/v1/changes/CHG-999999").status_code == 404
-    denied = [x for x in JsonlLog(tmp_path / "access.jsonl") if isinstance(x, AccessDenied)]
+    with app.state.runner.locked() as site:
+        denied = site.store.log("access").find(AccessDenied)
     assert [(d.actor, d.action) for d in denied] == [
         ("eng-1", "approve:recipe"), ("technician-1", "approve:recipe"),
         ("approver-1", "apply:recipe")]
@@ -170,3 +171,35 @@ def test_control_limits_and_charts(tmp_path):
     assert r.status_code == 200, r.text
     chart = client.get("/api/v1/charts/Y0").json()
     assert chart["limits"]["sigma"] == 0.5 and len(chart["points"]) >= 3
+
+
+def test_backup_command_copies_a_running_site(tmp_path, monkeypatch):
+    from mfg_contracts import Run, SqliteStore
+    from mfg_service.cli import main
+    app, client = make(tmp_path / "site")
+    commission(client, app)
+    for _ in range(5):
+        app.state.runner.step()
+    (tmp_path / "site.toml").write_text('[site]\nfolder = "site"\n[auth]\nmode = "dev"\n',
+                                        encoding="utf-8")
+    monkeypatch.setenv("MFG_SESSION_SECRET", SECRET)
+    assert main(["backup", "--config", str(tmp_path / "site.toml"),
+                 "--to", str(tmp_path / "copy.db")]) == 0          # while the site is open
+    copy = SqliteStore(tmp_path / "copy.db")
+    assert copy.log("collection").count(Run) == 4
+    copy.close()
+    app.state.runner.close()
+
+
+def test_migrate_storage_command(tmp_path, monkeypatch, capsys):
+    from mfg_contracts import JsonlLog, Lot
+    from mfg_service.cli import main
+    from datetime import datetime, timezone
+    JsonlLog(tmp_path / "site" / "collection.jsonl").append(
+        Lot(lot_id="L1", product_id="P", created_at=datetime(2026, 1, 1, tzinfo=timezone.utc)))
+    (tmp_path / "site.toml").write_text('[site]\nfolder = "site"\n[auth]\nmode = "dev"\n',
+                                        encoding="utf-8")
+    monkeypatch.setenv("MFG_SESSION_SECRET", SECRET)
+    assert main(["migrate-storage", "--config", str(tmp_path / "site.toml")]) == 0
+    assert "collection: 1 records" in capsys.readouterr().out
+    assert (tmp_path / "site" / "site.db").exists()

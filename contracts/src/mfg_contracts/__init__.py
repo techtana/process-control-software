@@ -16,9 +16,9 @@ from .quality import (CertificateValue, Complaint, Decision, MaterialLot, Materi
                       QualityDisposition)
 from .recipe import AdjustmentLimits, RecipeAdjustment, RecipeStatus, RecipeVersion
 from .run import Run
-from .store import JsonlLog, MemoryLog
+from .store import INDEX, JsonlLog, MemoryLog, SqliteLog, SqliteStore, read_jsonl
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 #: Every record type by name, for decoding stored or received records.
 RECORD_TYPES = {cls.__name__: cls for cls in (
@@ -43,4 +43,5 @@ __all__ = ["SCHEMA_VERSION", "ContractError", "Record", "RECORD_TYPES", "record_
            "CertificateValue", "Complaint", "Decision", "MaterialLot", "MaterialUse",
            "QualityDisposition",
            "AdjustmentLimits", "RecipeAdjustment", "RecipeStatus", "RecipeVersion", "Run",
-           "JsonlLog", "MemoryLog", "AccessDenied", "UserAccount"]
+           "JsonlLog", "MemoryLog", "SqliteLog", "SqliteStore", "INDEX", "read_jsonl",
+           "AccessDenied", "UserAccount"]

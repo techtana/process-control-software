@@ -198,7 +198,10 @@ In order of need:
    ([plan](2026-12-02-site-service.md)); Docker image still to be built on a
    machine with Docker.
 4. Storage for several writers and larger volumes (a database for records,
-   object storage for traces), with backups.
+   object storage for traces), with backups. **Larger volumes and backups done
+   2026-12-03** with SQLite (owner's choice): one database per site, indexed
+   lookups, bounded replay on start, online backup and migration. Several
+   writers (PostgreSQL) and object storage for traces are not built.
 5. A pilot on one tool: control off, then on, following the playbooks; then
    recalibrate thresholds on real data.
 

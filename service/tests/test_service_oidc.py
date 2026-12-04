@@ -111,7 +111,8 @@ def test_a_token_signed_by_another_key_is_refused(client, idp):
 def test_signed_in_user_without_an_account_is_refused_and_recorded(client, idp, tmp_path):
     r = sign_in(client, idp, preferred_username="stranger")
     assert r.status_code == 403 and "has no account" in r.text
-    denied = [x for x in JsonlLog(tmp_path / "access.jsonl") if isinstance(x, AccessDenied)]
+    with client.app.state.runner.locked() as site:
+        denied = site.store.log("access").find(AccessDenied)
     assert (denied[-1].actor, denied[-1].action) == ("stranger", "sign_in")
 
 

@@ -148,6 +148,7 @@ def test_a_commissioned_site_controls_detects_holds_and_restarts(tmp_path):
 
     # restart: everything is rebuilt from the site folder
     status = site.status()
+    alarm_count = len(site.alarms())
     with pytest.raises(SiteLocked):
         Site(tmp_path, [setup.tool], clock=clock)       # one process per site folder
     site.close()
@@ -155,7 +156,7 @@ def test_a_commissioned_site_controls_detects_holds_and_restarts(tmp_path):
                  facility_assets=[])
     assert again.fdc.is_fitted(tool, RECIPE)
     assert again.spc.points("Y0-T1") == site.spc.points("Y0-T1")
-    assert len(again.alarms()) == len(site.alarms())
+    assert len(again.alarms()) == alarm_count
     assert again.status()["holds"] == status["holds"] == []
     ctrl = again.controllers[(tool, RECIPE)]               # re-attached on start
     assert ctrl.config == config(setup.plant)
@@ -237,7 +238,7 @@ def test_people_can_only_do_what_their_roles_allow(tmp_path):
     with pytest.raises(SiteError, match="applied by their own action"):
         site.apply_change("eng-1", c.change_id)
 
-    denied = [r for r in JsonlLog(tmp_path / "access.jsonl") if isinstance(r, AccessDenied)]
+    denied = site.store.log("access").find(AccessDenied)
     assert [(d.actor, d.action) for d in denied] == [
         ("approver-1", "draft_recipe"), ("technician-1", "approve:recipe"),
         ("admin-1", "approve:recipe"), ("someone", "approve:recipe"),
@@ -289,3 +290,60 @@ def test_an_unfitted_anomaly_baseline_survives_a_restart(tmp_path):
     with Site(tmp_path, [setup.tool], clock=clock) as again:
         assert again.fdc.baseline_size(tool, RECIPE) == n
         assert not again.fdc.is_fitted(tool, RECIPE)
+
+
+def test_a_file_based_site_is_migrated_to_sqlite(tmp_path):
+    from mfg_runtime import migrate_to_sqlite
+    setup = build_line(seed=41, drift_std=0.1, noise_level=0.05)
+    clock = Clock()
+    site = Site(tmp_path, [setup.tool], equipment=[SimEquipment(setup.line)], clock=clock,
+                storage="jsonl")
+    staff(site)
+    commission(site, setup)
+    site.attach_controller("eng-1", setup.tool.tool_id, RECIPE, config(setup.plant))
+    run(site, clock, setup.tool.tool_id, 20, 0)
+    before = list(site.records())
+    site.close()
+
+    with pytest.raises(SiteError, match="migrate them first"):
+        Site(tmp_path, [setup.tool], clock=clock)
+    counts = migrate_to_sqlite(tmp_path)
+    assert sum(counts.values()) == len(before)
+    assert not list(tmp_path.glob("*.jsonl")) and list(tmp_path.glob("*.jsonl.migrated"))
+    with Site(tmp_path, [setup.tool], clock=clock) as again:
+        assert list(again.records()) == before
+        assert (setup.tool.tool_id, RECIPE) in again.controllers
+        assert again.collection.run_count() == 19
+    with pytest.raises(SiteError, match="already holds records"):
+        migrate_to_sqlite(tmp_path)
+
+
+def test_opening_a_large_site_reads_no_log_in_full(tmp_path, monkeypatch):
+    from mfg_contracts import SqliteLog
+    fault = Fault(start_run=10_000, sensor="s1", sensor_shift=3.0)   # never active
+    site, setup, clock = build(tmp_path, faults=[fault])
+    tool = setup.tool.tool_id
+    commission(site, setup)
+    site.attach_controller("eng-1", tool, RECIPE, config(setup.plant))
+    i = run(site, clock, tool, 40, 0)
+    y0 = [m.mean for m in site.collection.measurements(parameter="y0")]
+    center, sigma = estimate_limits(y0)
+    site.set_control_limits("eng-1", approved(site, CHART_KIND, "Y0-T1"), parameter="y0",
+                            tool_id=tool, center=center, sigma=sigma, rules=("beyond_3s",))
+    n = site.fdc.baseline_size(tool, RECIPE)
+    site.fit_fdc("eng-1", tool, RECIPE, approved(site, FDC_MODEL_KIND, f"{tool}|{RECIPE}|{n}"))
+    run(site, clock, tool, 160, i)
+    points = site.spc.points("Y0-T1")
+    estimate = site.controllers[(tool, RECIPE)].estimator.d_hat.copy()
+    site.close()
+
+    def no_full_scan(self):
+        raise AssertionError(f"log {self.name!r} was read in full")
+
+    monkeypatch.setattr(SqliteLog, "__iter__", no_full_scan)
+    with Site(tmp_path, [setup.tool], clock=clock) as again:
+        assert again.fdc.is_fitted(tool, RECIPE)
+        assert again.spc.points("Y0-T1") == points[-again.spc.max_points:]
+        assert again.controllers[(tool, RECIPE)].estimator.d_hat == pytest.approx(estimate)
+        assert again.status()["pending_changes"] == 0
+        assert len(again.recent_alarms(10)) <= 10

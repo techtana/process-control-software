@@ -106,16 +106,16 @@ class SpcMonitor:
         self._clock = clock
         self.max_points = max_points
         self._charts: dict[str, _Chart] = {}
-        self._alarm_ids: set[str] = set()
-        self._used_changes: set[str] = set()
-        self.alarms: list[Alarm] = []
-        for record in store:
-            if isinstance(record, ControlLimits):
-                self._charts[record.chart_id] = _Chart(record)
-                self._used_changes.add(record.change_id)
-            elif isinstance(record, Alarm):
-                self._alarm_ids.add(record.alarm_id)
-                self.alarms.append(record)
+        for limits in store.current(ControlLimits):
+            self._charts[limits.chart_id] = _Chart(limits)
+
+    @property
+    def alarms(self) -> list[Alarm]:
+        """Every SPC alarm, oldest first (read from the store)."""
+        return list(self._store.find(Alarm))
+
+    def recent_alarms(self, limit: int = 100) -> list[Alarm]:
+        return list(self._store.find(Alarm, newest_first=True, limit=limit))
 
     def charts(self) -> tuple[ControlLimits, ...]:
         return tuple(c.limits for c in self._charts.values())
@@ -140,7 +140,7 @@ class SpcMonitor:
         if (change.target_kind, change.target_id) != (LIMITS_KIND, chart_id):
             raise SpcError(f"change {change.change_id!r} is for {change.target_kind} "
                            f"{change.target_id!r}, not {LIMITS_KIND} {chart_id!r}")
-        if change.change_id in self._used_changes:
+        if self._store.count(ControlLimits, change_id=change.change_id):
             raise SpcError(f"change {change.change_id!r} has already been used")
         try:
             limits = ControlLimits(chart_id=chart_id, parameter=parameter, tool_id=tool_id,
@@ -150,7 +150,6 @@ class SpcMonitor:
         except ContractError as exc:
             raise SpcError(str(exc)) from exc
         self._store.append(limits)
-        self._used_changes.add(change.change_id)
         self._charts[chart_id] = _Chart(limits)
         return limits
 
@@ -184,11 +183,9 @@ class SpcMonitor:
                     message=f"{lim.chart_id}: {measurement.parameter} = {x:.4g} ({text})",
                     raised_at=measurement.measured_at, tool_id=tool_id,
                     run_id=run.run_id if run else None, parameter=measurement.parameter)
-                if alarm.alarm_id in self._alarm_ids:
+                if self._store.count(Alarm, alarm_id=alarm.alarm_id):
                     continue
                 self._store.append(alarm)
-                self._alarm_ids.add(alarm.alarm_id)
-                self.alarms.append(alarm)
                 new.append(alarm)
         return new
 

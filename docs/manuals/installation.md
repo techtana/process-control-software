@@ -55,7 +55,7 @@ service to run and no devices to set up.
    ```
 
    You should see `Successfully installed` with seventeen packages, among them
-   `mfg-contracts-0.4.0`, `mfg-service-0.1.0`, `mfg-runtime-0.1.0` and `r2r-control-0.3.0`. Each
+   `mfg-contracts-0.5.0`, `mfg-service-0.1.0`, `mfg-runtime-0.1.0` and `r2r-control-0.3.0`. Each
    package also installs on its own, with only what it needs: for example
    `pip install -e contracts -e modules/spc`. For `r2r_control` alone,
    `pip install -e modules/control` is enough; add `[online]` for the online
@@ -67,7 +67,7 @@ service to run and no devices to set up.
    pytest
    ```
 
-   You should see `270 passed`, after about a minute. To test one project
+   You should see `290 passed`, after about a minute. To test one project
    only, run `pytest` inside its folder (`modules/control` gives `99 passed`). If any test fails, see
    [Troubleshooting](troubleshooting.md).
 

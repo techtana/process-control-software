@@ -53,9 +53,9 @@ def _utc_now() -> datetime:
 class ChangeLog:
     """Keeps every change request and enforces the steps between them.
 
-    ``store`` is a record log from ``mfg_contracts`` (``MemoryLog`` or
-    ``JsonlLog``). State is rebuilt from it on start. ``allow_self_approval``
-    lets the proposer decide their own change; it is off by default.
+    ``store`` is a record log from ``mfg_contracts``; every question is a
+    lookup in it, so nothing is loaded on start. ``allow_self_approval`` lets
+    the proposer decide their own change; it is off by default.
     """
 
     def __init__(self, store, *, clock: Callable[[], datetime] = _utc_now,
@@ -63,32 +63,48 @@ class ChangeLog:
         self._store = store
         self._clock = clock
         self.allow_self_approval = allow_self_approval
-        self._history: dict[str, list[ChangeRequest]] = {}
-        for record in store:
-            if isinstance(record, ChangeRequest):
-                self._history.setdefault(record.change_id, []).append(record)
 
     # ----- reading -----
 
     def get(self, change_id: str) -> ChangeRequest:
         """The current state of a change."""
-        try:
-            return self._history[change_id][-1]
-        except KeyError:
-            raise ChangeError(f"no change {change_id!r}") from None
+        change = self._store.latest(ChangeRequest, change_id=change_id)
+        if change is None:
+            raise ChangeError(f"no change {change_id!r}")
+        return change
 
     def history(self, change_id: str) -> tuple[ChangeRequest, ...]:
         """Every recorded state of a change, oldest first."""
         self.get(change_id)
-        return tuple(self._history[change_id])
+        return tuple(self._store.find(ChangeRequest, change_id=change_id))
 
-    def all(self, status: ChangeStatus | str | None = None) -> tuple[ChangeRequest, ...]:
-        """Current state of every change, in the order they were proposed."""
-        current: Iterable[ChangeRequest] = (h[-1] for h in self._history.values())
+    def all(self, status: ChangeStatus | str | None = None, *, newest_first: bool = False,
+            limit: int | None = None, automatic: bool | None = None,
+            target_kind: str | None = None) -> tuple[ChangeRequest, ...]:
+        """Current state of every change, in the order they were proposed.
+
+        ``newest_first`` and ``limit`` page through long histories;
+        ``automatic=False`` leaves out changes made by systems.
+        """
+        keys = {}
         if status is not None:
-            status = ChangeStatus(status)
-            current = (c for c in current if c.status is status)
-        return tuple(current)
+            keys["status"] = ChangeStatus(status)
+        if target_kind is not None:
+            keys["target_kind"] = target_kind
+        if automatic is None:
+            return tuple(self._store.current(ChangeRequest, newest_first=newest_first,
+                                             limit=limit, **keys))
+        out = []
+        for c in self._store.current(ChangeRequest, newest_first=newest_first, **keys):
+            if c.automatic is automatic:
+                out.append(c)
+                if limit is not None and len(out) >= limit:
+                    break
+        return tuple(out)
+
+    def count(self) -> int:
+        """How many changes have been recorded."""
+        return self._store.distinct(ChangeRequest)
 
     def pending(self) -> tuple[ChangeRequest, ...]:
         """Changes waiting for a decision."""
@@ -96,12 +112,11 @@ class ChangeLog:
 
     def standing_approval(self, target_kind: str, source: str) -> ChangeRequest | None:
         """The standing approval in force for ``source`` on ``target_kind``, if any."""
-        target = standing_target(target_kind, source)
-        for change in reversed(self.all()):
-            if (change.target_kind == STANDING_KIND and change.target_id == target
-                    and change.status is ChangeStatus.APPLIED):
-                return change
-        return None
+        found = self._store.current(ChangeRequest, newest_first=True, limit=1,
+                                    target_kind=STANDING_KIND,
+                                    target_id=standing_target(target_kind, source),
+                                    status=ChangeStatus.APPLIED)
+        return found[0] if found else None
 
     # ----- writing -----
 
@@ -162,11 +177,10 @@ class ChangeLog:
     # ----- internals -----
 
     def _new_id(self) -> str:
-        return f"CHG-{len(self._history) + 1:06d}"
+        return f"CHG-{self._store.distinct(ChangeRequest) + 1:06d}"
 
     def _add(self, change: ChangeRequest) -> ChangeRequest:
         self._store.append(change)
-        self._history.setdefault(change.change_id, []).append(change)
         return change
 
     def _step(self, change_id: str, to: ChangeStatus) -> ChangeRequest:

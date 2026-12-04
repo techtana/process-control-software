@@ -9,6 +9,23 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-03: SQLite storage
+
+- **One SQLite database per site** (owner's choice), holding every module's
+  named log. Rejected for now: PostgreSQL, which adds a server to run and is
+  only needed for several writing servers.
+- **Modules look records up instead of loading logs.** Every store (memory,
+  JSON lines, SQLite) answers the same `find` / `latest` / `count` /
+  `current` / `distinct` lookups on declared index fields, so modules have one
+  code path and tests still run on memory stores. Opening a site reads only
+  what it needs: recent chart points, anomaly baselines, the last 500 runs per
+  controller.
+- **Old file-based sites must be migrated** (`migrate-storage`) before the
+  service opens them, rather than silently starting an empty database beside
+  them.
+- **Backups use SQLite's online backup** from a separate read-only
+  connection, so they are consistent and need no downtime.
+
 ## 2026-12-02: site service
 
 - **One service process owns a site folder,** with one lock around the

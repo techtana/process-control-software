@@ -84,7 +84,7 @@ You need Python 3.10 or newer and Git.
    pip install -r requirements-dev.txt
    ```
 
-3. Run every test. All 270 should pass, in about a minute:
+3. Run every test. All 290 should pass, in about a minute:
 
    ```bash
    pytest
@@ -122,8 +122,11 @@ You need Python 3.10 or newer and Git.
   keep their last adjustment and nothing is dispatched until it is back.
 - **The Docker image has not been built yet** (no Docker on the development
   machine); the service itself is tested and was run locally.
-- **Single-process storage.** One JSON-lines file per module and `.npy`
-  files for traces, with one writer. Fine for a pilot, not for a large line.
+- **One SQLite database per site, one writing process.** Modules look
+  records up instead of loading them, so opening a site does not slow down as
+  lots accumulate. Several servers writing one site (high availability) would
+  need a database server such as PostgreSQL; not built. Traces are `.npy`
+  files beside the database.
 - **Simulation only.** All thresholds and results come from the simulated
   line. In particular, on a drifting, controlled tool the anomaly model left
   30–40 % of later runs unjudged until its baseline was refreshed.

@@ -110,14 +110,18 @@ class AccessControl:
         self._accounts: dict[str, UserAccount] = {}
         self._history: dict[str, list[UserAccount]] = {}
         self._used_changes: set[str] = set()
-        self.denials: list[AccessDenied] = []
-        for record in store:
-            if isinstance(record, UserAccount):
-                self._accounts[record.user_id] = record
-                self._history.setdefault(record.user_id, []).append(record)
-                self._used_changes.add(record.change_id)
-            elif isinstance(record, AccessDenied):
-                self.denials.append(record)
+        for record in store.find(UserAccount):
+            self._accounts[record.user_id] = record
+            self._history.setdefault(record.user_id, []).append(record)
+            self._used_changes.add(record.change_id)
+
+    @property
+    def denials(self) -> list[AccessDenied]:
+        """Every recorded refusal, oldest first (read from the store)."""
+        return list(self._store.find(AccessDenied))
+
+    def recent_denials(self, limit: int = 30) -> list[AccessDenied]:
+        return list(self._store.find(AccessDenied, newest_first=True, limit=limit))
 
     # ----- reading -----
 
@@ -157,7 +161,6 @@ class AccessControl:
         record = AccessDenied(actor=str(actor), action=action, target=target, reason=reason,
                               at=self._clock())
         self._store.append(record)
-        self.denials.append(record)
         return record
 
     # ----- accounts -----

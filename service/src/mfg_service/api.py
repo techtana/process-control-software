@@ -133,7 +133,7 @@ def tickets(request: Request, uid: str = Depends(actor)):
 def changes(request: Request, status: ChangeStatus | None = None, limit: int = 200,
             uid: str = Depends(actor)):
     with runner(request).locked() as site:
-        return [c.to_dict() for c in site.changes.all(status)[-limit:]]
+        return [c.to_dict() for c in site.changes.all(status, newest_first=True, limit=limit)]
 
 
 @router.get("/changes/{change_id}")
