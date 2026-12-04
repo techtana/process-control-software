@@ -47,6 +47,42 @@ def cmd_bootstrap(args) -> int:
     return 0
 
 
+def cmd_backup(args) -> int:
+    """A consistent copy of the site database, safe while the service runs.
+
+    It opens the database read-only and uses SQLite's online backup, which
+    copies a consistent snapshot while the service keeps writing.
+    """
+    import sqlite3
+    cfg = _config(args)
+    src = cfg.site_folder / "site.db"
+    if not src.exists():
+        sys.exit(f"error: {src} does not exist")
+    source = sqlite3.connect(f"file:{src}?mode=ro", uri=True)
+    target = sqlite3.connect(args.to)
+    try:
+        source.backup(target)
+    finally:
+        target.close()
+        source.close()
+    print(f"backed up {src} to {args.to}; copy the traces folder "
+          f"{cfg.site_folder / 'traces'} separately")
+    return 0
+
+
+def cmd_migrate(args) -> int:
+    from mfg_runtime import migrate_to_sqlite
+    cfg = _config(args)
+    try:
+        counts = migrate_to_sqlite(cfg.site_folder)
+    except Exception as exc:          # noqa: BLE001 - report and exit
+        sys.exit(f"error: {exc}")
+    for name, n in counts.items():
+        print(f"{name}: {n} records")
+    print("done; the old files were renamed to *.jsonl.migrated")
+    return 0
+
+
 def cmd_run(args) -> int:
     import uvicorn
     from .app import build
@@ -70,13 +106,18 @@ def main(argv=None) -> int:
     sub = p.add_subparsers(dest="command", required=True)
     for name, fn, text in [("run", cmd_run, "start the service"),
                            ("check-config", cmd_check, "check the configuration and secrets"),
-                           ("bootstrap", cmd_bootstrap, "create the first administrators")]:
+                           ("bootstrap", cmd_bootstrap, "create the first administrators"),
+                           ("backup", cmd_backup, "copy the site database, even while running"),
+                           ("migrate-storage", cmd_migrate,
+                            "move a site's JSON-lines logs into site.db")]:
         sp = sub.add_parser(name, help=text)
         sp.add_argument("--config", required=True, help="path to site.toml")
         sp.set_defaults(fn=fn)
         if name == "bootstrap":
             sp.add_argument("--admin", action="append", required=True,
                             help="USER_ID=Display Name; give at least two")
+        if name == "backup":
+            sp.add_argument("--to", required=True, help="path of the copy to write")
         if name == "run":
             sp.add_argument("--trusted-proxy", default="127.0.0.1",
                             help="address of the reverse proxy whose X-Forwarded headers "

@@ -16,10 +16,12 @@ It does four things the modules cannot do alone:
 3. **Alarms are routed.** A critical SPC or anomaly alarm puts the tool on
    hold. Anomaly and facility warnings and critical alarms open (or escalate)
    a maintenance ticket. Information alarms are only recorded.
-4. **State survives a restart.** Every module keeps an append-only log in the
-   site folder. On start, chart points, anomaly baselines and models are
-   rebuilt by replaying stored records, and attached controllers are
-   re-attached with their estimates rebuilt from collected runs.
+4. **State survives a restart.** Every module keeps an append-only log, by
+   default as a named log in one SQLite database (``site.db``) in the site
+   folder. Modules look records up instead of loading them, so opening a site
+   does not get slower as lots accumulate. On start, recent chart points,
+   anomaly baselines and models are rebuilt from stored records, and attached
+   controllers are re-attached with their estimates rebuilt from recent runs.
 5. **One process per site folder.** The site folder is locked while a
    ``Site`` is open; call :meth:`Site.close` (or use ``with Site(...)``) to
    release it.
@@ -37,13 +39,14 @@ import dataclasses
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterable, Mapping
+from typing import Callable, Iterable, Iterator, Mapping
 
 from mfg_access import USER_ACCESS_KIND, AccessControl, Policy
 from mfg_change import ChangeLog
 from mfg_collection import Collector
 from mfg_contracts import (Alarm, ChangeStatus, ControllerSetting, FacilityReading, JsonlLog,
-                           Measurement, RecipeAdjustment, Record, Severity, ToolDef, TraceRef)
+                           Measurement, RecipeAdjustment, Record, Severity, SqliteStore,
+                           ToolDef, TraceRef)
 from mfg_facility import FacilityMonitor
 from mfg_fdc import FdcMonitor
 from mfg_maintenance import TicketQueue
@@ -58,6 +61,12 @@ from .lock import SiteLock
 
 CONTROL_SOURCE = "control"
 FDC_MODEL_KIND = "fdc_model"
+
+#: The named logs of a site.
+LOG_NAMES = ("access", "changes", "recipes", "collection", "spc", "alarms", "holds",
+             "tickets", "controllers")
+#: Runs replayed into a controller when it is attached or re-attached.
+CONTROLLER_REPLAY_RUNS = 500
 
 
 class SiteError(ValueError):
@@ -75,41 +84,56 @@ class Site:
                  hold_sources: Iterable[str] = ("spc", "fdc"),
                  ticket_sources: Iterable[str] = ("fdc", "facility"),
                  fdc_persist: int = 2, facility_silent_after_s: float = 60.0,
-                 policy: Policy | None = None) -> None:
+                 policy: Policy | None = None, storage: str = "sqlite") -> None:
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         self._lock = SiteLock(self.folder)
         self._lock.acquire()
         try:
             self._open(tools, equipment, facility_assets, clock, hold_sources, ticket_sources,
-                       fdc_persist, facility_silent_after_s, policy)
+                       fdc_persist, facility_silent_after_s, policy, storage)
         except BaseException:
             self._lock.release()
             raise
 
     def _open(self, tools, equipment, facility_assets, clock, hold_sources, ticket_sources,
-              fdc_persist, facility_silent_after_s, policy) -> None:
+              fdc_persist, facility_silent_after_s, policy, storage) -> None:
         self.clock = clock
         self.tools = {t.tool_id: t for t in tools}
         self.hold_sources = frozenset(hold_sources)
         self.ticket_sources = frozenset(ticket_sources)
 
-        def log(name):
-            return JsonlLog(self.folder / f"{name}.jsonl")
+        self.store = None
+        if storage == "sqlite":
+            old = [n for n in LOG_NAMES if (self.folder / f"{n}.jsonl").exists()]
+            if old and not (self.folder / "site.db").exists():
+                raise SiteError(f"{self.folder} holds JSON-lines logs ({', '.join(old)}); "
+                                "migrate them first with mfg_runtime.migrate_to_sqlite "
+                                "(or `mfg-service migrate-storage`)")
+            self.store = SqliteStore(self.folder / "site.db")
 
-        self.access = AccessControl(log("access"), policy, clock=clock)
-        self.changes = ChangeLog(log("changes"), clock=clock)
-        self.recipes = RecipeManager(log("recipes"), self.tools.values(), clock=clock)
-        self.collection = Collector(log("collection"))
+            def log(name):
+                return self.store.log(name)
+        elif storage == "jsonl":
+            def log(name):
+                return JsonlLog(self.folder / f"{name}.jsonl")
+        else:
+            raise SiteError(f"storage must be 'sqlite' or 'jsonl', not {storage!r}")
+        self._logs = {name: log(name) for name in LOG_NAMES}
+
+        self.access = AccessControl(self._logs["access"], policy, clock=clock)
+        self.changes = ChangeLog(self._logs["changes"], clock=clock)
+        self.recipes = RecipeManager(self._logs["recipes"], self.tools.values(), clock=clock)
+        self.collection = Collector(self._logs["collection"])
         self.traces = TraceStore(self.folder / "traces")
-        self.spc = SpcMonitor(log("spc"), clock=clock)
-        self._alarm_log = log("alarms")
+        self.spc = SpcMonitor(self._logs["spc"], clock=clock)
+        self._alarm_log = self._logs["alarms"]
         self.fdc = FdcMonitor(self._alarm_log, persist=fdc_persist)
         self.facility = FacilityMonitor(facility_assets, self._alarm_log,
                                         silent_after_s=facility_silent_after_s)
-        self.tickets = TicketQueue(log("tickets"), clock=clock)
-        self.holds = HoldBoard(log("holds"), clock=clock)
-        self._controller_log = log("controllers")
+        self.tickets = TicketQueue(self._logs["tickets"], clock=clock)
+        self.holds = HoldBoard(self._logs["holds"], clock=clock)
+        self._controller_log = self._logs["controllers"]
         self.equipment: dict[str, Equipment] = {e.tool_id: e for e in equipment}
         unknown = sorted(set(self.equipment) - set(self.tools))
         if unknown:
@@ -123,7 +147,18 @@ class Site:
 
     def close(self) -> None:
         """Release the site folder so another process may open it."""
+        if self.store is not None:
+            self.store.close()
         self._lock.release()
+
+    def backup(self, dest) -> None:
+        """A consistent copy of the site database, taken while the site runs.
+
+        Trace files are not included; copy the ``traces`` folder separately.
+        """
+        if self.store is None:
+            raise SiteError("online backup needs SQLite storage")
+        self.store.backup(dest)
 
     def __enter__(self) -> "Site":
         return self
@@ -292,15 +327,15 @@ class Site:
                             "limits before a controller can be attached")
         ctrl = OnlineController(recipe, self.tools[tool_id], limits, config)
         self.controllers[(tool_id, recipe_id)] = ctrl
-        for run in self.collection.runs(tool_id=tool_id, recipe_id=recipe_id):
+        for run in self.collection.runs(tool_id=tool_id, recipe_id=recipe_id,
+                                        limit=CONTROLLER_REPLAY_RUNS):
             self._feed_controller(ctrl, run.run_id)
         return ctrl
 
     def _reattach_controllers(self) -> None:
         latest: dict[tuple[str, str], ControllerSetting] = {}
-        for record in self._controller_log:
-            if isinstance(record, ControllerSetting):
-                latest[(record.tool_id, record.recipe_id)] = record
+        for record in self._controller_log.find(ControllerSetting):
+            latest[(record.tool_id, record.recipe_id)] = record
         for (tool_id, recipe_id), setting in latest.items():
             if not setting.active:
                 continue
@@ -376,25 +411,32 @@ class Site:
     # =================================================================
 
     def alarms(self) -> tuple[Alarm, ...]:
-        """Every alarm raised at this site, in the order raised."""
-        return tuple(self.spc.alarms) + tuple(r for r in self._alarm_log if isinstance(r, Alarm))
+        """Every alarm raised at this site (reads them all; prefer ``recent_alarms``)."""
+        return tuple(self.spc.alarms) + tuple(self._alarm_log.find(Alarm))
+
+    def recent_alarms(self, limit: int = 100, severity: Severity | None = None) -> list[Alarm]:
+        """The most recent alarms, newest first, from SPC and every other source."""
+        pool = self.spc.recent_alarms(limit) + list(self._alarm_log.find(
+            Alarm, newest_first=True, limit=limit))
+        if severity is not None:
+            pool = [a for a in pool if a.severity is severity]
+        pool.sort(key=lambda a: a.raised_at, reverse=True)
+        return pool[:limit]
 
     def status(self) -> dict:
         return {
             "holds": [h.hold_id + ": " + h.tool_id + " - " + h.reason for h in self.holds.active()],
             "open_tickets": len(self.tickets.open_tickets()),
             "pending_changes": len(self.changes.pending()),
-            "alarms": len(self.alarms()),
+            "alarms": self._logs["spc"].count(Alarm) + self._alarm_log.count(Alarm),
             "held_records": len(self.collection.held()),
             "subscriber_errors": len(self.collection.subscriber_errors),
         }
 
-    def records(self) -> list[Record]:
-        """Every stored record at the site, for traceability and audit."""
-        out: list[Record] = []
-        for name in ("changes", "recipes", "collection", "spc", "alarms", "holds", "tickets"):
-            out.extend(JsonlLog(self.folder / f"{name}.jsonl"))
-        return out
+    def records(self) -> Iterator[Record]:
+        """Every stored record at the site, log by log, read lazily."""
+        for name in LOG_NAMES:
+            yield from self._logs[name]
 
     # =================================================================
     # Internals
@@ -403,7 +445,7 @@ class Site:
     def _adjust(self, tool_id: str, ctrl: OnlineController, offsets: Mapping[str, float]) -> None:
         recipe = ctrl.recipe
         change = self.changes.propose_automatic(
-            target_kind=ADJUSTMENT_KIND, target_id=f"ADJ-{len(self.changes.all()) + 1:06d}",
+            target_kind=ADJUSTMENT_KIND, target_id=f"ADJ-{self.changes.count() + 1:06d}",
             summary=f"Feedback adjustment for {tool_id} on {recipe.ref}", source=CONTROL_SOURCE)
         adj = RecipeAdjustment(adjustment_id=change.target_id, recipe_id=recipe.recipe_id,
                                recipe_version=recipe.version, tool_id=tool_id, offsets=offsets,
@@ -475,36 +517,58 @@ class Site:
                 self._react(alarm)
 
     def _replay_chart(self) -> None:
-        for record in self.collection.records():
-            if isinstance(record, Measurement):
-                run = self.collection.run(record.run_id) if record.run_id else None
-                self.spc.observe(record, run)
+        """Feed each chart its most recent points again (at most ``max_points``)."""
+        wanted: dict[str, Measurement] = {}
+        for limits in self.spc.charts():
+            n = self.spc.max_points
+            while True:
+                recent = self.collection.measurements(parameter=limits.parameter, limit=n)
+                matching = []
+                for m in reversed(recent):                     # newest first
+                    run = self.collection.run(m.run_id) if m.run_id else None
+                    if run is None and (limits.tool_id or limits.recipe_id):
+                        continue
+                    if run is not None and not limits.matches(m.parameter, run.tool_id,
+                                                              run.recipe_id):
+                        continue
+                    matching.append(m)
+                    if len(matching) >= self.spc.max_points:
+                        break
+                if len(matching) >= self.spc.max_points or len(recent) < n:
+                    break
+                n *= 4
+            for m in matching:
+                wanted[m.measurement_id] = m
+        for m in sorted(wanted.values(), key=lambda m: (m.measured_at, m.measurement_id)):
+            run = self.collection.run(m.run_id) if m.run_id else None
+            self.spc.observe(m, run)
 
     def _replay(self) -> None:
         """Rebuild chart points and anomaly models from stored records.
 
-        Alarm IDs are deterministic, so replaying raises nothing new, and no
-        holds or tickets are created during replay.
+        Only what is needed is read: the recent points of each chart, and the
+        baseline runs of each anomaly model. Alarm IDs are deterministic, so
+        replaying raises nothing new, and no holds or tickets are created.
         """
         self._replay_chart()
         fits = {}
-        for c in self.changes.all(ChangeStatus.APPLIED):
-            if c.target_kind == FDC_MODEL_KIND:
-                tool_id, recipe_id, n = c.target_id.rsplit("|", 2)
-                fits[(tool_id, recipe_id)] = int(n)
-        for record in self.collection.records():
-            if not isinstance(record, TraceRef):
-                continue
-            run = self.collection.run(record.run_id)
-            key = (run.tool_id, run.recipe_id)
-            if self.fdc.is_fitted(*key) or not self.traces.has(record):
-                continue
-            # A baseline not yet fitted is rebuilt too, so collection carries on
-            # across restarts instead of starting again.
-            self.fdc.observe(run, record, self.traces.get(record))
-            if key in fits and self.fdc.baseline_size(*key) == fits[key]:
-                self.fdc.fit(*key)
-
+        for c in self.changes.all(ChangeStatus.APPLIED, target_kind=FDC_MODEL_KIND):
+            tool_id, recipe_id, n = c.target_id.rsplit("|", 2)
+            fits[(tool_id, recipe_id)] = int(n)
+        for tool_id in self.tools:
+            # Baselines are the first runs of each recipe on the tool, so the
+            # oldest traces are the ones to read.
+            limit = self.fdc.max_baseline * max(1, len(self.recipes.recipe_ids()))
+            for record in self.collection.trace_refs(tool_id=tool_id, limit=limit):
+                run = self.collection.run(record.run_id)
+                key = (run.tool_id, run.recipe_id)
+                if self.fdc.is_fitted(*key) or not self.traces.has(record):
+                    continue
+                # A baseline not yet fitted is rebuilt too, so collection carries
+                # on across restarts instead of starting again.
+                self.fdc.observe(run, record, self.traces.get(record))
+                if key in fits and self.fdc.baseline_size(*key) == fits[key]:
+                    self.fdc.fit(*key)
 
 def controller_settings_json(config: ControllerConfig) -> str:
     """A controller configuration as a JSON object string."""
@@ -519,3 +583,44 @@ def controller_config_from_json(text: str) -> ControllerConfig:
     if unknown:
         raise ValueError(f"unknown controller settings {unknown}")
     return ControllerConfig(**data)
+
+
+def migrate_to_sqlite(folder) -> dict[str, int]:
+    """Copy a site's JSON-lines logs into ``site.db``; return records per log.
+
+    The site must not be open. Each ``<log>.jsonl`` is renamed to
+    ``<log>.jsonl.migrated`` once copied, so it is kept but no longer used.
+    Refuses if ``site.db`` already holds records.
+    """
+    from mfg_contracts import read_jsonl
+    from .lock import SiteLock
+    folder = Path(folder)
+    lock = SiteLock(folder)
+    lock.acquire()
+    try:
+        store = SqliteStore(folder / "site.db")
+        try:
+            if any(len(store.log(n)) for n in LOG_NAMES):
+                raise SiteError(f"{folder / 'site.db'} already holds records; not migrating")
+            counts = {}
+            for name in LOG_NAMES:
+                path = folder / f"{name}.jsonl"
+                if not path.exists():
+                    continue
+                batch, total = [], 0
+                for record in read_jsonl(path):
+                    batch.append(record)
+                    if len(batch) >= 1000:
+                        store.log(name).append(*batch)
+                        total += len(batch)
+                        batch = []
+                store.log(name).append(*batch)
+                counts[name] = total + len(batch)
+            for name in counts:
+                path = folder / f"{name}.jsonl"
+                path.rename(path.with_name(path.name + ".migrated"))
+            return counts
+        finally:
+            store.close()
+    finally:
+        lock.release()

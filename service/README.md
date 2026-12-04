@@ -37,6 +37,8 @@ See the [operations manual](../docs/manuals/operations.md). In short:
 mfg-service check-config --config site.toml
 mfg-service bootstrap --config site.toml --admin admin-1="First Admin" --admin admin-2="Second Admin"
 mfg-service run --config site.toml
+mfg-service backup --config site.toml --to /backups/site-2026-12-03.db   # safe while running
+mfg-service migrate-storage --config site.toml    # once, for a site created before 2026-12-03
 ```
 
 Or with Docker, from this folder: `docker compose up -d` (see

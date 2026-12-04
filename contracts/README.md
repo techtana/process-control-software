@@ -3,7 +3,7 @@
 The shared records that the production-system modules exchange. Modules talk
 to each other only through these records.
 
-**Version** 0.3.0 · record layout version 1 · standard library only ·
+**Version** 0.5.0 · record layout version 1 · standard library only ·
 Python 3.10 or newer
 
 ## The records
@@ -60,10 +60,27 @@ same = record_from_dict(payload)    # works for any record type
 ## Record logs
 
 Modules keep their state as an append-only log of records, which is also the
-audit trail. `MemoryLog` is for tests. `JsonlLog(path)` writes one JSON record
-per line and forces each write to disk. It reads the file back when opened,
-and stops with an error naming the line if the file is damaged. It assumes one
-writing process per file.
+audit trail. Every log answers the same lookups, so a module never loads a
+whole log:
+
+| Lookup | Returns |
+|---|---|
+| `find(Type, **keys)` | records of a type matching index fields, oldest first (`newest_first`, `limit`) |
+| `latest(Type, **keys)` | the most recent match |
+| `count(Type, **keys)` | how many match |
+| `current(Type, **keys)` | the latest copy of each record (by its first index field), filtered on that copy |
+| `distinct(Type)` | how many different records |
+
+Keys must be index fields (`INDEX` lists them per record type), so every
+lookup is indexed in the database.
+
+| Store | Use |
+|---|---|
+| `SqliteStore(path).log(name)` | A real site: one database file, many named logs, indexed lookups, durable writes, online `backup()` |
+| `JsonlLog(path)` | Small sites and migration: one JSON line per record, read whole on open |
+| `MemoryLog()` | Tests |
+
+All assume one writing process.
 
 ## Tests
 

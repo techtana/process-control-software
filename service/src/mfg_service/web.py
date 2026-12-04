@@ -68,8 +68,8 @@ def overview_fragment(request: Request):
 def changes(request: Request):
     return _page(request, "changes.html", lambda site, uid: {
         "pending": site.changes.pending(),
-        "recent": [c for c in reversed(site.changes.all()) if not c.automatic
-                   and c.status is not ChangeStatus.PROPOSED][:50],
+        "recent": [c for c in site.changes.all(newest_first=True, automatic=False, limit=60)
+                   if c.status is not ChangeStatus.PROPOSED][:50],
         "kinds": [k for k in views.CHANGE_KINDS if site.access.has(uid, f"propose:{k}")]})
 
 
@@ -110,9 +110,8 @@ def accounts(request: Request):
     def build(site, uid):
         site.access.check(uid, "propose:user_access", "accounts")
         return {"accounts": site.access.users(), "roles": sorted(site.access.policy.roles),
-                "pending": [c for c in site.changes.all(ChangeStatus.APPROVED)
-                            if c.target_kind == "user_access"],
-                "denials": list(reversed(site.access.denials))[:30]}
+                "pending": site.changes.all(ChangeStatus.APPROVED, target_kind="user_access"),
+                "denials": site.access.recent_denials(30)}
     return _page(request, "accounts.html", build)
 
 

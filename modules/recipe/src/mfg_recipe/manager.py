@@ -67,10 +67,10 @@ class RecipeManager:
         self._history: dict[tuple[str, int], list[RecipeVersion]] = {}
         self._released: dict[str, list[int]] = {}      # recipe_id -> release order
         self._limits: dict[str, AdjustmentLimits] = {}
-        self._adjustments: dict[tuple[str, str], RecipeAdjustment] = {}
-        self._adjustment_ids: set[str] = set()
-        self._used_changes: set[str] = set()
-        for record in store:
+        self._used_changes: set[str] = set()       # by versions and limits (few)
+        # Versions and limits are few and kept in memory; adjustments, one per
+        # lot under control, are looked up in the store.
+        for record in (*store.find(RecipeVersion), *store.find(AdjustmentLimits)):
             self._absorb(record)
 
     # ----- reading -----
@@ -111,7 +111,7 @@ class RecipeManager:
         An adjustment belongs to one recipe version. When another version is
         released, earlier adjustments no longer apply.
         """
-        adj = self._adjustments.get((tool_id, recipe_id))
+        adj = self._store.latest(RecipeAdjustment, tool_id=tool_id, recipe_id=recipe_id)
         current = self.released(recipe_id)
         if adj is None or current is None or adj.recipe_version != current.version:
             return None
@@ -222,7 +222,7 @@ class RecipeManager:
         """
         if not isinstance(adjustment, RecipeAdjustment):
             raise RecipeError("adjust() needs a RecipeAdjustment record")
-        if adjustment.adjustment_id in self._adjustment_ids:
+        if self._store.count(RecipeAdjustment, adjustment_id=adjustment.adjustment_id):
             raise RecipeError(f"adjustment {adjustment.adjustment_id!r} already exists")
         tool = self._tool(adjustment.tool_id)
         recipe = self.released(adjustment.recipe_id)
@@ -297,7 +297,8 @@ class RecipeManager:
             raise RecipeError(
                 f"change {change.change_id!r} is for {change.target_kind} "
                 f"{change.target_id!r}, not {kind} {target_id!r}")
-        if change.change_id in self._used_changes:
+        if (change.change_id in self._used_changes
+                or self._store.count(RecipeAdjustment, change_id=change.change_id)):
             raise RecipeError(f"change {change.change_id!r} has already been used")
 
     def _write(self, *records) -> None:
@@ -314,8 +315,4 @@ class RecipeManager:
                 self._used_changes.add(record.change_id)
         elif isinstance(record, AdjustmentLimits):
             self._limits[record.recipe_id] = record
-            self._used_changes.add(record.change_id)
-        elif isinstance(record, RecipeAdjustment):
-            self._adjustments[(record.tool_id, record.recipe_id)] = record
-            self._adjustment_ids.add(record.adjustment_id)
             self._used_changes.add(record.change_id)

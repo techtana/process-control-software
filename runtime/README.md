@@ -27,8 +27,11 @@ or user interface yet
 - **Routes alarms.** Critical SPC or anomaly alarms hold the tool. Anomaly and
   facility warnings and critical alarms open or escalate a ticket. Facility
   alarms never hold a tool.
-- **Survives restarts.** Each module keeps a JSON-lines log in the site
-  folder; traces are `.npy` files. On start, chart points and anomaly models
+- **Survives restarts.** Each module keeps a named log in one SQLite
+  database, `site.db`, in the site folder; traces are `.npy` files. Opening a
+  site reads only what it needs (recent chart points, anomaly baselines,
+  the last 500 runs per controller), not whole logs. `storage="jsonl"` keeps
+  the old one-file-per-module layout; `migrate_to_sqlite(folder)` converts it. On start, chart points and anomaly models
   are rebuilt by replay, and `attach_controller` rebuilds the controller's
   estimate from collected runs.
 
@@ -62,7 +65,8 @@ Write a class with the `Equipment` methods (`next_lot`, `process`, `poll`,
 
 ## Limits
 
-- One process per site folder; the logs assume a single writer.
+- One process per site folder; the database assumes a single writer.
+  `Site.backup(path)` copies it consistently while the site runs.
 - Single-threaded: `tick` and `process_next` must not run at the same time.
 - Controllers are stored (`controllers.jsonl`) and re-attached on start,
   with their estimates rebuilt from collected runs. Anomaly baselines and

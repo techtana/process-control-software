@@ -15,13 +15,17 @@ order:
   its run, a run before its lot) is held in memory and accepted as soon as the
   missing record arrives. Held records are not stored; the sender must resend
   anything not acknowledged in ``IngestReport.accepted`` after a restart.
+
+Nothing is cached: every question is answered by a lookup in the store, so
+memory does not grow with the number of lots. With the SQLite store those
+lookups are indexed.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Iterator
 
 from mfg_contracts import Lot, MaterialUse, Measurement, Record, Run, TraceRef
 
@@ -62,21 +66,24 @@ class Collector:
 
     def __init__(self, store) -> None:
         self._store = store
-        self._by_key: dict[tuple[str, str], Record] = {}
-        self._lots: dict[str, Lot] = {}
-        self._runs: dict[str, Run] = {}
-        self._runs_in_order: list[Run] = []
-        self._runs_by_lot: dict[str, list[Run]] = {}
-        self._meas_by_run: dict[str, list[Measurement]] = {}
-        self._meas_by_lot: dict[str, list[Measurement]] = {}
-        self._traces: dict[str, list[TraceRef]] = {}
-        self._uses: dict[str, list[MaterialUse]] = {}
         self._held: dict[tuple[str, str], Record] = {}
         self._subscribers: list[Callable[[Record], None]] = []
         self.subscriber_errors: list[tuple[Record, Exception]] = []
-        for record in store:
-            if isinstance(record, ACCEPTED_TYPES):
-                self._index(record)
+
+    def _stored(self, record: Record) -> Record | None:
+        """The stored record with the same identity, if any."""
+        if isinstance(record, MaterialUse):
+            return self._store.latest(MaterialUse, run_id=record.run_id,
+                                      material_lot_id=record.material_lot_id)
+        field = {Lot: "lot_id", Run: "run_id", Measurement: "measurement_id",
+                 TraceRef: "trace_id"}[type(record)]
+        return self._store.latest(type(record), **{field: getattr(record, field)})
+
+    def _lot(self, lot_id: str) -> Lot | None:
+        return self._store.latest(Lot, lot_id=lot_id)
+
+    def _run(self, run_id: str) -> Run | None:
+        return self._store.latest(Run, run_id=run_id)
 
     # ----- input -----
 
@@ -100,8 +107,9 @@ class Collector:
         except CollectionError as exc:
             report.refused.append((record, str(exc)))
             return
-        if key in self._by_key:
-            if self._by_key[key] == record:
+        stored = self._stored(record)
+        if stored is not None:
+            if stored == record:
                 report.duplicates.append(record)
             else:
                 report.refused.append((record, f"{key[0]} {key[1]!r} already exists with "
@@ -121,7 +129,6 @@ class Collector:
             return
         self._held.pop(key, None)
         self._store.append(record)
-        self._index(record)
         report.accepted.append(record)
         for callback in self._subscribers:
             try:
@@ -143,13 +150,13 @@ class Collector:
     def _check(self, record: Record) -> tuple[str | None, bool]:
         """Return (reason to refuse, whether something it refers to is missing)."""
         if isinstance(record, Run):
-            return None, record.lot_id not in self._lots
+            return None, self._lot(record.lot_id) is None
         if isinstance(record, Measurement):
-            if record.lot_id not in self._lots:
+            if self._lot(record.lot_id) is None:
                 return None, True
             if record.run_id is None:
                 return None, False
-            run = self._runs.get(record.run_id)
+            run = self._run(record.run_id)
             if run is None:
                 return None, True
             if run.lot_id != record.lot_id:
@@ -157,7 +164,7 @@ class Collector:
                         f"but its run {run.run_id!r} processed lot {run.lot_id!r}"), False
             return None, False
         if isinstance(record, TraceRef):
-            run = self._runs.get(record.run_id)
+            run = self._run(record.run_id)
             if run is None:
                 return None, True
             if run.tool_id != record.tool_id:
@@ -165,25 +172,8 @@ class Collector:
                         f"ran on {run.tool_id!r}"), False
             return None, False
         if isinstance(record, MaterialUse):
-            return None, record.run_id not in self._runs
+            return None, self._run(record.run_id) is None
         return None, False
-
-    def _index(self, record: Record) -> None:
-        self._by_key[record_key(record)] = record
-        if isinstance(record, Lot):
-            self._lots[record.lot_id] = record
-        elif isinstance(record, Run):
-            self._runs[record.run_id] = record
-            self._runs_in_order.append(record)
-            self._runs_by_lot.setdefault(record.lot_id, []).append(record)
-        elif isinstance(record, Measurement):
-            self._meas_by_lot.setdefault(record.lot_id, []).append(record)
-            if record.run_id is not None:
-                self._meas_by_run.setdefault(record.run_id, []).append(record)
-        elif isinstance(record, TraceRef):
-            self._traces.setdefault(record.run_id, []).append(record)
-        elif isinstance(record, MaterialUse):
-            self._uses.setdefault(record.run_id, []).append(record)
 
     # ----- queries -----
 
@@ -192,51 +182,63 @@ class Collector:
         return tuple(self._held.values())
 
     def lot(self, lot_id: str) -> Lot:
-        try:
-            return self._lots[lot_id]
-        except KeyError:
-            raise CollectionError(f"no lot {lot_id!r}") from None
+        lot = self._lot(lot_id)
+        if lot is None:
+            raise CollectionError(f"no lot {lot_id!r}")
+        return lot
 
     def run(self, run_id: str) -> Run:
-        try:
-            return self._runs[run_id]
-        except KeyError:
-            raise CollectionError(f"no run {run_id!r}") from None
+        run = self._run(run_id)
+        if run is None:
+            raise CollectionError(f"no run {run_id!r}")
+        return run
 
     def runs(self, *, tool_id: str | None = None, recipe_id: str | None = None,
-             since: datetime | None = None) -> tuple[Run, ...]:
-        """Runs in the order received, optionally filtered."""
-        return tuple(r for r in self._runs_in_order
-                     if (tool_id is None or r.tool_id == tool_id)
-                     and (recipe_id is None or r.recipe_id == recipe_id)
-                     and (since is None or r.started_at >= since))
+             since: datetime | None = None, limit: int | None = None) -> tuple[Run, ...]:
+        """Runs in the order received, optionally filtered.
+
+        ``limit`` keeps only the most recent ones (still returned oldest first).
+        """
+        keys = {k: v for k, v in (("tool_id", tool_id), ("recipe_id", recipe_id)) if v}
+        if since is None:
+            found = self._store.find(Run, newest_first=True, limit=limit, **keys)
+        else:
+            found = [r for r in self._store.find(Run, newest_first=True, **keys)
+                     if r.started_at >= since][:limit]
+        return tuple(reversed(found))
+
+    def run_count(self, *, tool_id: str | None = None) -> int:
+        return self._store.count(Run, **({"tool_id": tool_id} if tool_id else {}))
 
     def lot_history(self, lot_id: str) -> tuple[Run, ...]:
         """Every run of one lot, in processing order."""
-        return tuple(sorted(self._runs_by_lot.get(lot_id, ()), key=lambda r: r.started_at))
+        return tuple(sorted(self._store.find(Run, lot_id=lot_id), key=lambda r: r.started_at))
 
     def measurements(self, *, run_id: str | None = None, lot_id: str | None = None,
-                     parameter: str | None = None) -> tuple[Measurement, ...]:
-        if run_id is not None:
-            found = self._meas_by_run.get(run_id, [])
-        elif lot_id is not None:
-            found = self._meas_by_lot.get(lot_id, [])
-        else:
-            found = [m for ms in self._meas_by_lot.values() for m in ms]
-        return tuple(m for m in found
-                     if (lot_id is None or m.lot_id == lot_id)
-                     and (parameter is None or m.parameter == parameter))
+                     parameter: str | None = None, limit: int | None = None
+                     ) -> tuple[Measurement, ...]:
+        """Matching measurements, oldest first; ``limit`` keeps the most recent."""
+        keys = {k: v for k, v in (("run_id", run_id), ("lot_id", lot_id),
+                                  ("parameter", parameter)) if v is not None}
+        return tuple(reversed(self._store.find(Measurement, newest_first=True, limit=limit,
+                                               **keys)))
 
     def incoming(self, lot_id: str) -> tuple[Measurement, ...]:
         """Measurements on a lot that belong to no run (e.g. incoming inspection)."""
-        return tuple(m for m in self._meas_by_lot.get(lot_id, ()) if m.run_id is None)
+        return tuple(self._store.find(Measurement, lot_id=lot_id, run_id=None))
 
     def traces(self, run_id: str) -> tuple[TraceRef, ...]:
-        return tuple(self._traces.get(run_id, ()))
+        return tuple(self._store.find(TraceRef, run_id=run_id))
+
+    def trace_refs(self, *, tool_id: str | None = None, limit: int | None = None
+                   ) -> tuple[TraceRef, ...]:
+        """Trace references in the order received; ``limit`` keeps the oldest ones."""
+        return tuple(self._store.find(TraceRef, limit=limit,
+                                      **({"tool_id": tool_id} if tool_id else {})))
 
     def material_uses(self, run_id: str) -> tuple[MaterialUse, ...]:
-        return tuple(self._uses.get(run_id, ()))
+        return tuple(self._store.find(MaterialUse, run_id=run_id))
 
-    def records(self) -> tuple[Record, ...]:
-        """Every stored record, in the order accepted."""
-        return tuple(self._by_key.values())
+    def records(self) -> Iterator[Record]:
+        """Every stored record, in the order accepted, read lazily."""
+        return iter(self._store)

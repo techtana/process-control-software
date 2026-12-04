@@ -53,7 +53,7 @@ def open_site(config: ServiceConfig, clock: Callable[[], datetime] = _utc_now) -
     site = Site(config.site_folder, tools, equipment=equipment, facility_assets=assets,
                 clock=clock)
     if sim is not None:
-        done = len(site.collection.runs(tool_id=sim.tool.tool_id))
+        done = site.collection.run_count(tool_id=sim.tool.tool_id)
         site.equipment[sim.tool.tool_id].fast_forward(done, sim.recipe)
     return site
 

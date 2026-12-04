@@ -30,9 +30,8 @@ class HoldBoard:
         self._store = store
         self._clock = clock
         self._holds: dict[str, Hold] = {}
-        for record in store:
-            if isinstance(record, Hold):
-                self._holds[record.hold_id] = record
+        for record in store.current(Hold):
+            self._holds[record.hold_id] = record
 
     def active(self, tool_id: str | None = None) -> tuple[Hold, ...]:
         return tuple(h for h in self._holds.values()

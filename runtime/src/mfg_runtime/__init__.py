@@ -3,11 +3,13 @@
 from .equipment import Equipment, SimEquipment
 from .holds import SYSTEM_SOURCES, HoldBoard, HoldError, ToolOnHold
 from .lock import SiteLock, SiteLocked
-from .site import (CONTROL_SOURCE, FDC_MODEL_KIND, Site, SiteError,
+from .site import (CONTROL_SOURCE, FDC_MODEL_KIND, LOG_NAMES, Site, SiteError,
+                   migrate_to_sqlite,
                    controller_config_from_json, controller_settings_json)
 
 __version__ = "0.1.0"
 
 __all__ = ["Equipment", "SimEquipment", "SYSTEM_SOURCES", "HoldBoard", "HoldError", "ToolOnHold",
-           "CONTROL_SOURCE", "FDC_MODEL_KIND", "Site", "SiteError", "SiteLock",
+           "CONTROL_SOURCE", "FDC_MODEL_KIND", "LOG_NAMES", "Site", "SiteError",
+           "migrate_to_sqlite", "SiteLock",
            "SiteLocked", "controller_config_from_json", "controller_settings_json"]

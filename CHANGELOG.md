@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — SQLite storage (2026-12-03)
+
+290 tests pass (270 before).
+
+### Added
+- `mfg_contracts` 0.5.0: `SqliteStore` / `SqliteLog` (one database, many
+  named logs, indexed lookups, online backup), the shared lookup interface
+  (`find`, `latest`, `count`, `current`, `distinct`) on every store, `INDEX`,
+  `read_jsonl`.
+- Runtime: `storage="sqlite"` (default) or `"jsonl"`; `Site.backup`,
+  `Site.recent_alarms`; `migrate_to_sqlite`.
+- Service: `mfg-service backup` and `mfg-service migrate-storage`.
+- `Collector.run_count`, `trace_refs`; `limit` on `runs` and `measurements`;
+  `ChangeLog.count`; `all(newest_first=, limit=, automatic=, target_kind=)`;
+  `SpcMonitor.recent_alarms`; `AccessControl.recent_denials`.
+
+### Changed
+- Collection, change log, recipe adjustments, SPC alarms, accounts, holds and
+  tickets look records up in the store instead of holding them in memory.
+  `Collector.records()` and `Site.records()` now return iterators;
+  `SpcMonitor.alarms` and `AccessControl.denials` are read from the store.
+- A site with JSON-lines logs must be migrated before it opens with the
+  default storage.
+
 ## Unreleased — Site service (2026-12-02)
 
 270 tests pass (247 before).
