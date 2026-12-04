@@ -68,6 +68,11 @@ class ControlLimitsBody(BaseModel):
     rules: list[str] | None = None
 
 
+class RefitBody(BaseModel):
+    runs: int = Field(ge=20)
+    change_id: str
+
+
 class ControllerBody(BaseModel):
     tool_id: str
     recipe_id: str
@@ -265,6 +270,24 @@ def fit_fdc(request: Request, tool_id: str, recipe_id: str, body: ChangeIdBody,
             uid: str = Depends(actor)):
     with runner(request).locked() as site:
         model = site.fit_fdc(uid, tool_id, recipe_id, body.change_id)
+        return {"tool_id": tool_id, "recipe_id": recipe_id, "baseline_runs": model.n_train,
+                "features": list(model.features), "uses_spe": model.uses_spe}
+
+
+@router.get("/fdc/{tool_id}/{recipe_id}/refit-target")
+def refit_target(request: Request, tool_id: str, recipe_id: str, runs: int = 100,
+                 uid: str = Depends(actor)):
+    """The ``fdc_model`` change target for a refit from the most recent runs."""
+    with runner(request).locked() as site:
+        return {"target_kind": "fdc_model",
+                "target_id": site.refit_target(tool_id, recipe_id, runs)}
+
+
+@router.post("/fdc/{tool_id}/{recipe_id}/refit")
+def refit_fdc(request: Request, tool_id: str, recipe_id: str, body: RefitBody,
+              uid: str = Depends(actor)):
+    with runner(request).locked() as site:
+        model = site.refit_fdc(uid, tool_id, recipe_id, body.runs, body.change_id)
         return {"tool_id": tool_id, "recipe_id": recipe_id, "baseline_runs": model.n_train,
                 "features": list(model.features), "uses_spe": model.uses_spe}
 

@@ -27,7 +27,10 @@
 <h2>Anomaly models</h2>
 {% if not t.anomaly_models %}<p class="muted">No baseline collected yet.</p>{% endif %}
 <ul>{% for m in t.anomaly_models %}
-  <li>{{ m.recipe_id }}: {{ 'fitted' if m.fitted else 'collecting baseline' }}, {{ m.baseline_runs }} baseline runs</li>
+  <li>{{ m.recipe_id }}: {{ 'fitted' if m.fitted else 'collecting baseline' }}, {{ m.baseline_runs }} baseline runs
+    {%- if m.unjudged_share is not none %}; {{ '%.0f'|format(100 * m.unjudged_share) }} % of recent runs not judged
+      {%- if m.unjudged_share >= 0.25 %} <span class="warn">(refit from recent runs: <code>GET /api/v1/fdc/{{ t.tool_id }}/{{ m.recipe_id }}/refit-target</code>)</span>{% endif %}
+    {%- endif %}</li>
 {% endfor %}</ul>
 
 <h2>Recent runs</h2>

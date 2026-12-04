@@ -203,3 +203,26 @@ def test_migrate_storage_command(tmp_path, monkeypatch, capsys):
     assert main(["migrate-storage", "--config", str(tmp_path / "site.toml")]) == 0
     assert "collection: 1 records" in capsys.readouterr().out
     assert (tmp_path / "site" / "site.db").exists()
+
+
+def test_anomaly_refit_through_the_api(tmp_path):
+    app, client = make(tmp_path)
+    setpoints, eng = commission(client, app)
+    for _ in range(30):
+        app.state.runner.step()
+    eng = sign_in(client, "eng-1")
+    r = client.get(f"/api/v1/fdc/{TOOL}/{RECIPE}/refit-target?runs=25")
+    assert r.status_code == 200
+    target = r.json()["target_id"]
+    assert target.startswith(f"{TOOL}|{RECIPE}|last:25:")
+    cid = post(client, "/api/v1/changes", eng, {"target_kind": "fdc_model", "target_id": target,
+                                                 "summary": "refit from recent runs"}).json()[
+        "change_id"]
+    post(client, f"/api/v1/changes/{cid}/approve", sign_in(client, "approver-1"))
+    eng = sign_in(client, "eng-1")
+    r = post(client, f"/api/v1/fdc/{TOOL}/{RECIPE}/refit", eng, {"runs": 25, "change_id": cid})
+    assert r.status_code == 200 and r.json()["baseline_runs"] == 25
+    assert post(client, f"/api/v1/fdc/{TOOL}/{RECIPE}/refit", eng,
+                {"runs": 5, "change_id": cid}).status_code == 422
+    model = client.get(f"/api/v1/tools/{TOOL}").json()["anomaly_models"][0]
+    assert model["fitted"] is True

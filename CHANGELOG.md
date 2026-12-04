@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — Anomaly baseline refresh (2026-12-03)
+
+302 tests pass (300 before).
+
+### Added
+- `FdcMonitor.unjudged_share` and `FdcMonitor.refit`.
+- Runtime: a warning (and ticket) when 25 % of the last 50 scored runs were
+  not judged; `Site.refit_target` and `Site.refit_fdc` to refit from the most
+  recent runs under an `fdc_model` change targeting
+  `<tool>|<recipe>|last:<n>:<newest run>`; refits are rebuilt on restart.
+- Service: `GET /api/v1/fdc/{tool}/{recipe}/refit-target`,
+  `POST /api/v1/fdc/{tool}/{recipe}/refit`; the tool page shows the share of
+  recent runs not judged.
+
 ## Unreleased — Control toolkit known issues (2026-12-03)
 
 300 tests pass (296 before).

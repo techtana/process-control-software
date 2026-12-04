@@ -30,7 +30,8 @@ Recognised change requests (``target_kind`` / ``target_id``), on top of those
 recipe management defines:
 
     control_limits   <chart_id>
-    fdc_model        <tool_id>|<recipe_id>|<number of baseline runs>
+    fdc_model        <tool_id>|<recipe_id>|<number of baseline runs>        first fit
+    fdc_model        <tool_id>|<recipe_id>|last:<n>:<newest run id>         refit
 """
 
 from __future__ import annotations
@@ -73,6 +74,8 @@ LOG_NAMES = ("access", "changes", "recipes", "collection", "spc", "alarms", "hol
              "tickets", "controllers", "quality")
 #: Runs replayed into a controller when it is attached or re-attached.
 CONTROLLER_REPLAY_RUNS = 500
+#: Warn when this share of recent anomaly-scored runs could not be judged.
+FDC_UNJUDGED_WARN = 0.25
 
 
 class SiteError(ValueError):
@@ -146,6 +149,7 @@ class Site:
             raise SiteError(f"equipment for tools not in the master data: {unknown}")
         self.controllers: dict[tuple[str, str], OnlineController] = {}
         self._observed: set[str] = set()
+        self._baseline_warned: set[tuple[str, str]] = set()
         self.events: list[str] = []                 # plain-language log of automatic actions
         self._replay()
         self._reattach_controllers()
@@ -296,7 +300,56 @@ class Site:
             raise SiteError(f"change {change_id!r} must be {FDC_MODEL_KIND} {expected!r}")
         model = self.fdc.fit(tool_id, recipe_id)
         self.changes.mark_applied(change_id)
+        self._baseline_warned.discard((tool_id, recipe_id))
         return model
+
+    def refit_target(self, tool_id: str, recipe_id: str, runs: int) -> str:
+        """The ``fdc_model`` target that would refit from the ``runs`` most recent runs.
+
+        Propose and approve a change with this target, then call
+        :meth:`refit_fdc`. The target names the newest run, so the approver
+        states exactly which runs the model is built from.
+        """
+        items = self._recent_trace_runs(tool_id, recipe_id, runs)
+        if len(items) < runs:
+            raise SiteError(f"only {len(items)} runs of {tool_id!r} / {recipe_id!r} have "
+                            f"stored traces; {runs} needed")
+        return f"{tool_id}|{recipe_id}|last:{runs}:{items[-1][0].run_id}"
+
+    def refit_fdc(self, actor: str, tool_id: str, recipe_id: str, runs: int, change_id: str):
+        """Refit the anomaly model from the most recent runs, under an approved change.
+
+        Use it when many runs go unjudged because setpoints moved past the old
+        baseline. The runs must be healthy: check them before approving.
+        """
+        change = self._applying(actor, change_id)
+        expected = self.refit_target(tool_id, recipe_id, runs)
+        if (change.target_kind, change.target_id) != (FDC_MODEL_KIND, expected):
+            raise SiteError(f"change {change_id!r} must be {FDC_MODEL_KIND} {expected!r}")
+        model = self.fdc.refit(tool_id, recipe_id,
+                               self._recent_trace_runs(tool_id, recipe_id, runs))
+        self.changes.mark_applied(change_id)
+        self._baseline_warned.discard((tool_id, recipe_id))
+        return model
+
+    def _recent_trace_runs(self, tool_id: str, recipe_id: str, n: int,
+                           ending_at: str | None = None) -> list:
+        """Up to ``n`` most recent runs with stored traces, oldest first, as
+        (run, trace reference, samples); optionally ending at a given run."""
+        out = []
+        started = ending_at is None
+        for run in reversed(self.collection.runs(tool_id=tool_id, recipe_id=recipe_id)):
+            if not started:
+                started = run.run_id == ending_at
+                if not started:
+                    continue
+            for ref in self.collection.traces(run.run_id):
+                if self.traces.has(ref):
+                    out.append((run, ref, self.traces.get(ref)))
+                    break
+            if len(out) >= n:
+                break
+        return list(reversed(out))
 
     def attach_controller(self, actor: str, tool_id: str, recipe_id: str,
                           config: ControllerConfig) -> OnlineController:
@@ -672,9 +725,28 @@ class Site:
                 return
             samples = eq.samples(record)
             self.traces.put(record, samples)
-            alarm = self.fdc.observe(self.collection.run(record.run_id), record, samples)
+            run = self.collection.run(record.run_id)
+            alarm = self.fdc.observe(run, record, samples)
             if alarm is not None:
                 self._react(alarm)
+            self._check_fdc_baseline(run)
+
+    def _check_fdc_baseline(self, run) -> None:
+        """Warn once when too many recent runs could not be judged."""
+        key = (run.tool_id, run.recipe_id)
+        share = self.fdc.unjudged_share(*key)
+        if share is None or share < FDC_UNJUDGED_WARN or key in self._baseline_warned:
+            return
+        self._baseline_warned.add(key)
+        alarm = Alarm(
+            alarm_id=f"FDC-BASELINE-{run.run_id}", source="fdc", severity=Severity.WARNING,
+            raised_at=run.ended_at, tool_id=run.tool_id, run_id=run.run_id,
+            parameter="baseline",
+            message=(f"{run.tool_id} / {run.recipe_id}: {share:.0%} of the last "
+                     f"{self.fdc.window} runs used setpoints outside the anomaly model's "
+                     "baseline and were not judged; refit it from recent healthy runs"))
+        self._alarm(alarm)
+        self._react(alarm)
 
     def _replay_chart(self) -> None:
         """Feed each chart its most recent points again (at most ``max_points``)."""
@@ -711,10 +783,16 @@ class Site:
         replaying raises nothing new, and no holds or tickets are created.
         """
         self._replay_chart()
-        fits = {}
+        fits, refits = {}, {}
         for c in self.changes.all(ChangeStatus.APPLIED, target_kind=FDC_MODEL_KIND):
-            tool_id, recipe_id, n = c.target_id.rsplit("|", 2)
-            fits[(tool_id, recipe_id)] = int(n)
+            tool_id, recipe_id, spec = c.target_id.rsplit("|", 2)
+            key = (tool_id, recipe_id)
+            if spec.startswith("last:"):
+                _, n, last = spec.split(":", 2)
+                refits[key] = (int(n), last)
+            else:
+                fits[key] = int(spec)
+                refits.pop(key, None)              # a later first fit replaces a refit
         for tool_id in self.tools:
             # Baselines are the first runs of each recipe on the tool, so the
             # oldest traces are the ones to read.
@@ -729,6 +807,10 @@ class Site:
                 self.fdc.observe(run, record, self.traces.get(record))
                 if key in fits and self.fdc.baseline_size(*key) == fits[key]:
                     self.fdc.fit(*key)
+        for (tool_id, recipe_id), (n, last) in refits.items():
+            items = self._recent_trace_runs(tool_id, recipe_id, n, ending_at=last)
+            if len(items) == n:
+                self.fdc.refit(tool_id, recipe_id, items)
 
 def controller_settings_json(config: ControllerConfig) -> str:
     """A controller configuration as a JSON object string."""
