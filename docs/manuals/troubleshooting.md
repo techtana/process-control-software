@@ -15,7 +15,7 @@ pytest
 ```
 
 The first prints `0.1.0 0.3.0`. The second, in the repository root, ends with
-`296 passed`.
+`300 passed`.
 
 ## Problems
 
@@ -50,7 +50,7 @@ The first prints `0.1.0 0.3.0`. The second, in the repository root, ends with
 | `EventTable frame missing columns: [...]` | A column name in `EventTable(...)` is not in the table | Check the spelling against `df.columns`. |
 | `recommended and used knob columns must align one-to-one` | The two knob lists have different lengths | List the same knobs, in the same order, in both. |
 | `... has shape (a, b), expected (n_out, n_knob)` | A gain matrix with the wrong orientation | M must be outputs × knobs. |
-| `LinAlgError: SVD did not converge` from `identify` | An empty cell in a knob or feedforward column | Fill the gap or drop that row. Only outputs may be empty. |
+| Provenance note "N inline rows left out: missing knob or feedforward values" | Empty cells in knob or feedforward columns | Expected: those rows are not used for the gain. If many rows are left out, fill the gaps at the source. |
 | `ValueError: no measured data usable for gain identification` | No measured outputs, or every inline run is closed-loop and there is no DOE | Check the output columns, and supply a DOE or open-loop runs. |
 | `fb.gain_source` is `closed-loop inline (endogenous fallback)` | No usable DOE | Treat the gain as unreliable. Run a DOE. |
 | `ValueError` from `.index` in `RegressionMachine.fit` | The output name is not in `y_cols` | Pass one of the names in `y_cols`. |

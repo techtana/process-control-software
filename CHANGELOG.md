@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — Control toolkit known issues (2026-12-03)
+
+300 tests pass (296 before).
+
+### Fixed
+- `FBIdentifier.identify` leaves out rows with missing knob or feedforward
+  values (noted in the provenance log) instead of failing with `LinAlgError`.
+  New `EventTable.complete_inputs_mask()`.
+- The DOE alias check computes the resolution from the orders of aliased
+  terms, so resolution IV is reported; its message no longer claims full
+  resolution.
+- `reconstruct_with_bands` works with a time-varying baseline.
+- The walkthrough replaces unprintable characters on non-UTF-8 output.
+
 ## Unreleased — Operations workflows (2026-12-03)
 
 296 tests pass (290 before).

@@ -84,7 +84,7 @@ You need Python 3.10 or newer and Git.
    pip install -r requirements-dev.txt
    ```
 
-3. Run every test. All 296 should pass, in about a minute:
+3. Run every test. All 300 should pass, in about a minute:
 
    ```bash
    pytest

@@ -10,6 +10,8 @@ then shows the assumption guards (§1.4) firing on injected faults.
 Run with:  python examples/walkthrough.py     (after `pip install -e .`)
 """
 
+import sys
+
 import numpy as np
 
 from r2r_control import synthetic
@@ -152,4 +154,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # Reports contain characters such as "≈". On older Pythons a redirected
+    # stream on Windows may not take them; replace rather than crash.
+    if (sys.stdout.encoding or "").lower().replace("-", "") != "utf8":
+        sys.stdout.reconfigure(errors="replace")
     main()

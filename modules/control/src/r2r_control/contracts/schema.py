@@ -120,6 +120,12 @@ class EventTable:
                 out[:, j] = self.frame[self.y_pred_cols[c]].to_numpy(dtype=float)
         return out
 
+    def complete_inputs_mask(self) -> np.ndarray:
+        """True for rows whose knob (recommended and used) and feedforward values are all present."""
+        cols = [*self.knob_cols_recommended, *self.knob_cols_used, *self.ff_cols]
+        values = self.frame[cols].to_numpy(dtype=float)
+        return np.isfinite(values).all(axis=1)
+
     def control_off_mask(self) -> np.ndarray:
         if self.control_off_col is None:
             return np.zeros(self.n_events, dtype=bool)

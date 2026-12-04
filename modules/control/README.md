@@ -166,7 +166,7 @@ metrics → components → pipeline. No component imports another, and
 
 There are no tracker issues yet. Residual issues R-1 to R-6 are in
 [closure report §8.10](../../docs/project-closure.md). The following were re-checked
-on this branch on 2026-10-26:
+on 2026-12-03:
 
 1. **The gain-mismatch check is biased under feedback.** On a correctly
    modelled simulated loop the realized-to-model gain ratio reads 1.46–1.54,
@@ -179,14 +179,21 @@ on this branch on 2026-10-26:
 3. **The estimator-versus-controller tuning verdict depends on units.**
    Rescaling the knobs by 10 changes it from `neither_dominant` to
    `Controller_QR`.
-4. **One missing value in a knob or feedforward column** makes
-   `FBIdentifier.identify` fail with `LinAlgError: SVD did not converge`.
-5. **Smaller defects:** the alias check reports "no aliasing detected" for a
-   resolution-IV DOE; `reconstruct_with_bands` fails with a time-varying `u0`;
-   on Windows, printing a report to a redirected stream raises
-   `UnicodeEncodeError` (use `python -X utf8`).
-6. **The revised specification is not in the repository.** The checked-in spec
+4. **The revised specification is not in the repository.** The checked-in spec
    still requires the single estimation engine that 0.2.0 replaced.
+
+Fixed on 2026-12-03 (tests in `tests/test_known_issues_fixed.py`):
+
+- A missing value in a knob or feedforward column no longer crashes
+  `FBIdentifier.identify`; those rows are left out and the provenance log
+  says how many. (Line data from `event_table_from_records` has such gaps when
+  a lot has no incoming measurement.)
+- The alias check reports resolution IV for a design whose two-factor
+  interactions are aliased with each other, and no longer claims "full
+  resolution" when it only checked up to two-factor interactions.
+- `reconstruct_with_bands` accepts a time-varying `u0`.
+- The walkthrough no longer crashes when its output is redirected on older
+  Pythons on Windows (not reproducible on Python 3.14, which writes UTF-8).
 
 ## Path forward
 

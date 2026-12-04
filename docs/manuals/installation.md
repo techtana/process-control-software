@@ -67,8 +67,8 @@ service to run and no devices to set up.
    pytest
    ```
 
-   You should see `296 passed`, after about a minute. To test one project
-   only, run `pytest` inside its folder (`modules/control` gives `99 passed`). If any test fails, see
+   You should see `300 passed`, after about a minute. To test one project
+   only, run `pytest` inside its folder (`modules/control` gives `104 passed`). If any test fails, see
    [Troubleshooting](troubleshooting.md).
 
 6. **Run the walkthrough.**

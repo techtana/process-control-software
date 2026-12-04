@@ -130,6 +130,24 @@ class FBIdentifier:
         knob_names, out_names = inline.knob_cols_used, inline.y_cols
         assumptions = ["A1", "A3"]   # fixed-gain premise; M accuracy for downstream use
 
+        # ---- rows with missing knob or feedforward values are left out ----
+        # (outputs may be missing; inputs may not, or least squares fails)
+        keep = inline.complete_inputs_mask()
+        if not keep.all():
+            if not keep.any():
+                raise ValueError("every inline row has a missing knob or feedforward value")
+            prov.note(f"{int((~keep).sum())} inline rows left out: missing knob or "
+                      "feedforward values")
+            inline = inline.subset(keep)
+            if u0 is not None and np.asarray(u0).ndim == 2:
+                u0 = np.asarray(u0)[keep]
+        if doe is not None:
+            keep_doe = doe.complete_inputs_mask()
+            if not keep_doe.all():
+                prov.note(f"{int((~keep_doe).sum())} DOE rows left out: missing knob or "
+                          "feedforward values")
+                doe = doe.subset(keep_doe)
+
         # ---- baseline u0 via the shared service (CF-02, A2/E3) --------
         baseline_info: Dict = {}
         if u0 is None:
