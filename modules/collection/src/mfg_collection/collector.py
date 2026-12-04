@@ -129,7 +129,7 @@ class Collector:
         if stored is not None and self._is_defect_closure(stored, record):
             stored = None                       # a closure is a new copy, not a conflict
         if stored is not None:
-            if stored == record:
+            if stored == record or self._is_restatement(stored, record):
                 report.duplicates.append(record)
             else:
                 report.refused.append((record, f"{key[0]} {key[1]!r} already exists with "
@@ -170,6 +170,17 @@ class Collector:
                     self._ingest_one(held, report)
                     if held in report.held:
                         report.held.remove(held)
+
+    @staticmethod
+    def _is_restatement(stored: Record, record: Record) -> bool:
+        """A lot or unit sent again by another station, differing only in when it
+        was first seen. The first one stored stands; the repeat is a duplicate."""
+        if isinstance(stored, Lot) and isinstance(record, Lot):
+            return stored.product_id == record.product_id
+        if isinstance(stored, Unit) and isinstance(record, Unit):
+            return (stored.product_id == record.product_id and stored.lot_id == record.lot_id
+                    and record.panel_id in (None, stored.panel_id))
+        return False
 
     @staticmethod
     def _is_defect_closure(stored: Record, record: Record) -> bool:

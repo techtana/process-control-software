@@ -50,6 +50,15 @@ def open_site(config: ServiceConfig, clock: Callable[[], datetime] = _utc_now) -
         if sim.tool.tool_id not in {t.tool_id for t in tools}:
             tools.append(sim.tool)
         equipment.append(SimEquipment(sim.line))
+    elif config.equipment == "opcua":
+        from mfg_opcua import OpcUaStation, load_mapping
+        known = {t.tool_id for t in tools}
+        for path in config.stations:
+            mapping = load_mapping(path)
+            if mapping.tool_id not in known:
+                tools.append(mapping.tool_def())
+                known.add(mapping.tool_id)
+            equipment.append(OpcUaStation(mapping))
     site = Site(config.site_folder, tools, equipment=equipment, facility_assets=assets,
                 clock=clock)
     if sim is not None:
@@ -149,4 +158,7 @@ class Runner:
                 self.site.tick(self.clock())
             except Exception as exc:          # noqa: BLE001 - still release the folder
                 self._failed("final collection", exc)
+            for eq in self.site.equipment.values():
+                if hasattr(eq, "close"):
+                    eq.close()
             self.site.close()

@@ -102,3 +102,14 @@ def test_references_are_checked_and_held(store):
     assert [type(r).__name__ for r in rep.accepted] == ["Unit", "TestResult"]
     rep = c.ingest([run("FCT-2", "FCT", ["PH7"], 40)])       # run before its unit: held
     assert rep.held
+
+
+def test_lots_and_units_restated_by_another_station_are_duplicates(store):
+    c = build(store)
+    later = t(500)
+    rep = c.ingest([Lot(lot_id="WO1", product_id="PHONE-A", created_at=later),
+                    Unit(unit_id="PH1", product_id="PHONE-A", lot_id="WO1", created_at=later)])
+    assert len(rep.duplicates) == 2 and not rep.refused
+    assert c.unit("PH1").created_at == t(5)                   # the first one stands
+    rep = c.ingest([Unit(unit_id="PH1", product_id="PHONE-B", lot_id="WO1", created_at=later)])
+    assert "different content" in rep.refused[0][1]

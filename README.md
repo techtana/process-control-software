@@ -43,6 +43,7 @@ of shared records, so a site can use, replace or adjust each one on its own.
 | [`modules/quality/`](modules/quality/README.md) | `mfg_quality` | Incoming material checks, supplier scorecards, lot release, genealogy, complaints |
 | [`modules/resources/`](modules/resources/README.md) | `mfg_resources` | Budget, tool-time and material allocation; order timing |
 | [`modules/workbench/`](modules/workbench/README.md) | `mfg_workbench` | Engineers' analysis: run tables, experiment design and analysis, an AI skill |
+| [`adapters/opcua/`](adapters/opcua/README.md) | `mfg_opcua` | Equipment adapter for OPC UA assembly and robot stations, with a simulated station |
 | [`runtime/`](runtime/README.md) | `mfg_runtime` | The site: equipment and every module wired together |
 | [`service/`](service/README.md) | `mfg_service` | Single sign-on, JSON API, operator screen and the automatic loop; Docker files |
 | [`sim/`](sim/README.md) | `mfg_sim` | A simulated tool, measurement station and line |
@@ -90,7 +91,7 @@ You need Python 3.10 or newer and Git.
    pip install -r requirements-dev.txt
    ```
 
-3. Run every test. All 314 should pass, in about a minute:
+3. Run every test. All 322 should pass, in about a minute:
 
    ```bash
    pytest
@@ -122,8 +123,8 @@ You need Python 3.10 or newer and Git.
 
 ## Limitations
 
-- **Not yet run on real equipment.** There is no tool adapter for a real
-  interface (SECS/GEM, OPC UA); `SimEquipment` shows what one must do.
+- **Not yet run on real equipment.** The OPC UA station adapter is tested
+  against a simulated station served over real OPC UA, not yet a real PLC.
 - **One service process per site,** no high availability. If it stops, tools
   keep their last adjustment and nothing is dispatched until it is back.
 - **The Docker image has not been built yet** (no Docker on the development

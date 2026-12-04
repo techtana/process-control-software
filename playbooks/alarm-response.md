@@ -12,6 +12,7 @@
 | Facility out of range or silent | critical | Opens a priority 1 ticket. Never holds a tool | Facility engineer | Per site safety procedure |
 | Facility near limit or rate | warning | Opens a priority 2 ticket | Facility engineer | Same shift |
 | Runtime "collection refused a record" | warning | Records | Automation owner | Same shift |
+| Runtime "equipment unreachable" | warning | Records once; retries every tick | Automation owner | Same shift |
 
 ## Steps for a critical alarm with a hold
 

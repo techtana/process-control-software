@@ -61,11 +61,20 @@ those need a small file or database adapter.
 6. **Screens**: unit lookup by serial (history, tests, defects, components),
    yield by station, return-by-serial investigation.
 
-## Open question
+## Decided on 2026-12-04
 
-Order of steps 2 and 3 depends on whether SMT boards are built in-house or
-bought from an electronics manufacturing service. If bought, the OPC UA
-adapter (final assembly and test) comes first and CFX may not be needed.
+**Boards are bought from an electronics manufacturing service.** So:
+
+- The OPC UA adapter (step 2) comes first; it is built (2026-12-04).
+- IPC-CFX (step 3) is dropped: there is no SMT line to connect.
+- The supplier's board data (board serials, the component lots on each
+  board, their test results) is received as incoming material through the
+  line feed: each board becomes a `Unit` with its `Assembly` links and
+  `TestResult`s, sent by a `line_feed` account. Final assembly then links each
+  board serial into a device serial, so a field return traces to the
+  supplier's component lots.
+- Incoming inspection of boards (sampling, first-article checks, supplier
+  scorecard on board yield) uses the quality module.
 
 Sources on the standards:
 [IPC-2591 CFX](https://www.electronics.org/ipc-2591-connected-factory-exchange-cfx),

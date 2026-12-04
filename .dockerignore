@@ -6,4 +6,5 @@
 service/.env
 service/site.toml
 service/dev
+service/dev/**
 artifacts

@@ -49,7 +49,8 @@ class AuthConfig:
 class ServiceConfig:
     site_folder: Path
     master_data: Path | None = None
-    equipment: str = "sim"                  # "sim" or "none"
+    equipment: str = "sim"                  # "sim", "opcua" or "none"
+    stations: tuple[Path, ...] = ()         # OPC UA station mapping files
     sim_seed: int = 0
     sim_options: Mapping[str, Any] = field(default_factory=dict)
     tick_seconds: float = 10.0
@@ -81,8 +82,14 @@ class ServiceConfig:
                 problems.append("auth.issuer must use https://")
         else:
             problems.append(f"auth.mode must be 'oidc' or 'dev', not {a.mode!r}")
-        if self.equipment not in ("sim", "none"):
-            problems.append(f"equipment.kind must be 'sim' or 'none', not {self.equipment!r}")
+        if self.equipment not in ("sim", "opcua", "none"):
+            problems.append(f"equipment.kind must be 'sim', 'opcua' or 'none', "
+                            f"not {self.equipment!r}")
+        if self.equipment == "opcua":
+            if not self.stations:
+                problems.append("equipment.stations must list at least one mapping file")
+            problems += [f"station mapping {p} does not exist"
+                         for p in self.stations if not p.exists()]
         if self.tick_seconds <= 0:
             problems.append("loop.tick_seconds must be positive")
         if self.master_data is not None and not self.master_data.exists():
@@ -123,11 +130,12 @@ def load(path: str | os.PathLike, env: Mapping[str, str] | None = None) -> Servi
     loop = data.get("loop", {})
     auth = data.get("auth", {})
     server = data.get("server", {})
-    known_sim = {"kind", "seed"}
+    known_sim = {"kind", "seed", "stations"}
     return ServiceConfig(
         site_folder=rel(site["folder"]),
         master_data=rel(site.get("master_data")),
         equipment=eq.get("kind", "sim"),
+        stations=tuple(rel(p) for p in eq.get("stations", [])),
         sim_seed=int(eq.get("seed", 0)),
         sim_options={k: v for k, v in eq.items() if k not in known_sim},
         tick_seconds=float(loop.get("tick_seconds", 10)),
