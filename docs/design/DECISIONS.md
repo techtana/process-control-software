@@ -9,6 +9,16 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-03: anomaly baseline refresh
+
+- **Warn, then refit under change control.** When a quarter of recent runs go
+  unjudged the site raises a warning that opens a ticket; it does not refit
+  by itself, because a refit on runs that hide a slow fault would teach the
+  model the fault. A person approves the exact runs (the change target names
+  the newest run).
+- **Refits use the most recent runs that have stored traces.** On restart
+  the same runs are found again from the change target.
+
 ## 2026-12-03: control toolkit known issues
 
 - **Identification leaves out rows with missing inputs** and records how

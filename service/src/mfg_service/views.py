@@ -90,8 +90,10 @@ def tool(site: Site, tool_id: str) -> dict:
     for rid in site.recipes.recipe_ids():
         n = site.fdc.baseline_size(tool_id, rid)
         if n or site.fdc.is_fitted(tool_id, rid):
+            share = site.fdc.unjudged_share(tool_id, rid)
             fdc.append({"recipe_id": rid, "baseline_runs": n,
-                        "fitted": site.fdc.is_fitted(tool_id, rid)})
+                        "fitted": site.fdc.is_fitted(tool_id, rid),
+                        "unjudged_share": share})
     return {"tool_id": tool_id, "tool_type": site.tools[tool_id].tool_type,
             "holds": [h.to_dict() for h in site.holds.active(tool_id)],
             "controllers": controllers, "anomaly_models": fdc,

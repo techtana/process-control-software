@@ -7,6 +7,7 @@
 | Anomaly (fdc), 2+ runs in a row | critical | Holds the tool, opens a priority 1 ticket | Equipment engineer | 1 hour |
 | Anomaly, one run | warning | Opens or keeps a priority 2 ticket | Equipment engineer | Same shift |
 | Anomaly "not judged" | info | Records | Equipment engineer | Next working day: refit |
+| Anomaly baseline (25 % of recent runs not judged) | warning | Opens a priority 2 ticket | Equipment engineer | Same week: refit from recent healthy runs |
 | Control "adjustment refused" | warning | Tool keeps its last adjustment | Process control engineer | Same shift |
 | Facility out of range or silent | critical | Opens a priority 1 ticket. Never holds a tool | Facility engineer | Per site safety procedure |
 | Facility near limit or rate | warning | Opens a priority 2 ticket | Facility engineer | Same shift |

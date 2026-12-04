@@ -18,8 +18,11 @@
    alarms, and whether the controller is pushing against its limits
    (`Recommendation.at_limit`).
 6. **Anomaly model.** If the new version moves setpoints outside the anomaly
-   baseline, the anomaly module reports runs as "not judged". Collect a new
-   baseline and refit (`fdc_model` change).
+   baseline, the anomaly module reports runs as "not judged", and warns when a
+   quarter of recent runs are. Refit from recent healthy runs: get the change
+   target from `GET /api/v1/fdc/{tool}/{recipe}/refit-target?runs=100`,
+   propose and approve an `fdc_model` change with it, then
+   `POST /api/v1/fdc/{tool}/{recipe}/refit`.
 
 ## Rollback
 

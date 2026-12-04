@@ -20,14 +20,24 @@ Tool anomaly detection (fault detection) on sensor traces. Part of the
    the features contributing most.
 5. A run whose setpoints lie outside what the baseline covered is **not
    judged**; an information alarm asks for a new baseline.
+6. `unjudged_share` measures the share of the last `window` (50) scored runs
+   that were not judged, and `refit` fits a new model from given runs, such
+   as the most recent ones. The runtime warns (and opens a ticket) when the
+   share reaches 25 %, and refits from recent runs under an approved
+   `fdc_model` change.
 
 ## Measured on the simulated line
 
 On a controlled, drifting tool with a 100-run baseline: about 1–2 % of
 healthy judged runs crossed the limit (so two in a row is rare), and a sensor
 shift was caught on its first two runs. But 30–40 % of later runs were not
-judged, because the controller had moved setpoints outside the baseline. On a
-drifting tool, refresh the baseline regularly.
+judged, because the controller had moved setpoints outside the baseline.
+
+With a 40-run first baseline the unjudged share reached 96 % after 200 runs.
+A refit from the last 100 runs brought it to 26 % over the next 60 runs, so
+a drifting tool needs regular refits; and 2 of 37 judged runs after the
+refit crossed the limit as single-run warnings, above the design rate. Both
+numbers are from the simulated line only.
 
 ## Limits
 

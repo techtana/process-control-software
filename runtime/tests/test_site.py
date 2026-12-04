@@ -133,8 +133,11 @@ def test_a_commissioned_site_controls_detects_holds_and_restarts(tmp_path):
     # anomaly baseline is not judged, which can delay detection by one run
     assert fdc_alarms[0].run_id.endswith(("R000151", "R000152"))
     assert fdc_alarms[-1].severity is Severity.CRITICAL and "s1." in fdc_alarms[-1].message
-    ticket = site.tickets.open_tickets(tool)[0]
+    tickets = {("baseline" in t.title): t for t in site.tickets.open_tickets(tool)}
+    ticket = tickets[False]
     assert ticket.priority == 1 and ticket.opened_by == "fdc"
+    # the controller moved setpoints past the anomaly baseline: a refit is asked for
+    assert tickets[True].priority == 2 and "refit" in tickets[True].title
     with pytest.raises(AccessError, match="has no account"):
         site.release_hold("fdc", hold.hold_id, note="auto")
     with pytest.raises(AccessError, match="lacks 'release_hold'"):
@@ -436,3 +439,36 @@ def test_lots_are_released_traced_and_complaints_investigated(tmp_path):
     assert report.shared["material_lots"] == [("ML7", 2)]
     assert report.containment["ML7"] == tuple(sorted(r.lot_id for r in runs[2:5]))
     assert site.complaints()[0].complaint_id == "CP1"
+
+
+def test_a_drifting_tool_is_warned_about_and_refitted_from_recent_runs(tmp_path):
+    site, setup, clock = build(tmp_path)
+    tool = setup.tool.tool_id
+    commission(site, setup)
+    site.attach_controller("eng-1", tool, RECIPE, config(setup.plant))
+    i = run(site, clock, tool, 41, 0)
+    n = site.fdc.baseline_size(tool, RECIPE)
+    site.fit_fdc("eng-1", tool, RECIPE, approved(site, FDC_MODEL_KIND, f"{tool}|{RECIPE}|{n}"))
+    i = run(site, clock, tool, 200, i)
+    before = site.fdc.unjudged_share(tool, RECIPE)
+    warnings = [a for a in site.alarms() if a.alarm_id.startswith("FDC-BASELINE-")]
+    assert before >= 0.25 and len(warnings) == 1          # warned once, not every run
+
+    with pytest.raises(SiteError, match="needed"):
+        site.refit_target(tool, RECIPE, 10_000)
+    target = site.refit_target(tool, RECIPE, 100)
+    assert target.startswith(f"{tool}|{RECIPE}|last:100:")
+    with pytest.raises(SiteError, match="must be fdc_model"):
+        site.refit_fdc("eng-1", tool, RECIPE, 100,
+                       approved(site, FDC_MODEL_KIND, f"{tool}|{RECIPE}|last:99:x"))
+    model = site.refit_fdc("eng-1", tool, RECIPE, 100, approved(site, FDC_MODEL_KIND, target))
+    assert model.n_train == 100
+    run(site, clock, tool, 60, i)
+    after = site.fdc.unjudged_share(tool, RECIPE)
+    assert after < before, (before, after)
+    site.close()
+
+    with Site(tmp_path, [setup.tool], clock=clock) as again:
+        rebuilt = again.fdc._entries[(tool, RECIPE)].model
+        assert rebuilt.n_train == 100 and rebuilt.features == model.features
+        assert rebuilt.t2_limit == pytest.approx(model.t2_limit)

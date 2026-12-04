@@ -84,7 +84,7 @@ You need Python 3.10 or newer and Git.
    pip install -r requirements-dev.txt
    ```
 
-3. Run every test. All 300 should pass, in about a minute:
+3. Run every test. All 302 should pass, in about a minute:
 
    ```bash
    pytest
@@ -128,8 +128,9 @@ You need Python 3.10 or newer and Git.
   need a database server such as PostgreSQL; not built. Traces are `.npy`
   files beside the database.
 - **Simulation only.** All thresholds and results come from the simulated
-  line. In particular, on a drifting, controlled tool the anomaly model left
-  30–40 % of later runs unjudged until its baseline was refreshed.
+  line. In particular, on a drifting, controlled tool the anomaly model
+  leaves many runs unjudged until it is refitted from recent runs; the site
+  now warns and supports the refit, but someone has to approve it.
 - **Thin where buying is better:** tickets, procurement and inventory are
   meant to feed the site's existing systems, not replace them.
 - The limits of the offline control toolkit are in
