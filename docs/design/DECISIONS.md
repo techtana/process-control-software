@@ -9,7 +9,7 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
-## 2026-12-04: OPC UA station adapter
+## 2026-12-04: OPC UA station adapter (PR #11)
 
 - **Boards come from an electronics manufacturing service** (owner's
   answer), so the OPC UA adapter comes first and IPC-CFX is dropped. Supplier
@@ -30,7 +30,7 @@ messages.
   after a failed connection; a leftover client thread kept the test process
   from exiting.
 
-## 2026-12-03: consumer-device direction and serialized units
+## 2026-12-03: consumer-device direction and serialized units (PR #10)
 
 - **Target industry: consumer devices** (owner's decision): electronics
   assembly, robotic and mechanical assembly, test. SECS/GEM is out; the
@@ -46,7 +46,7 @@ messages.
 - **A line feed endpoint** accepts shared records from test stations, so a
   line can be connected before an equipment adapter exists.
 
-## 2026-12-03: anomaly baseline refresh
+## 2026-12-03: anomaly baseline refresh (PR #9)
 
 - **Warn, then refit under change control.** When a quarter of recent runs go
   unjudged the site raises a warning that opens a ticket; it does not refit
@@ -56,7 +56,7 @@ messages.
 - **Refits use the most recent runs that have stored traces.** On restart
   the same runs are found again from the change target.
 
-## 2026-12-03: control toolkit known issues
+## 2026-12-03: control toolkit known issues (PR #8)
 
 - **Identification leaves out rows with missing inputs** and records how
   many, rather than imputing values. Rejected: imputation, which would invent
@@ -67,7 +67,7 @@ messages.
   use of the gap when called directly, and the unit-dependent tuning verdict.
   Each needs its own investigation.
 
-## 2026-12-03: operations workflows in the service
+## 2026-12-03: operations workflows in the service (PR #7)
 
 - **Tickets, the facility feed and quality are reachable from the service**,
   each behind its own permission (`open_ticket`, `work_tickets`,
@@ -85,7 +85,7 @@ messages.
 - **Genealogy reads only the records it needs** (by lookups), not the whole
   site.
 
-## 2026-12-03: SQLite storage
+## 2026-12-03: SQLite storage (PR #6)
 
 - **One SQLite database per site** (owner's choice), holding every module's
   named log. Rejected for now: PostgreSQL, which adds a server to run and is
@@ -102,7 +102,7 @@ messages.
 - **Backups use SQLite's online backup** from a separate read-only
   connection, so they are consistent and need no downtime.
 
-## 2026-12-02: site service
+## 2026-12-02: site service (PR #5)
 
 - **One service process owns a site folder,** with one lock around the
   runtime and an operating-system lock on the folder. Rejected: several
@@ -120,7 +120,7 @@ messages.
 - **Shutdown collects what equipment already reported** before releasing the
   site folder.
 
-## 2026-12-02: users and roles
+## 2026-12-02: users and roles (PR #4; [plan](plans/2026-12-02-users-and-roles.md))
 
 - **Permissions are checked in the runtime, not in the modules.** Modules
   stay role-agnostic and replaceable; the runtime checks every person's
@@ -137,6 +137,7 @@ messages.
   their own proposal.
 - **Facility readings need no account.** They are a data feed, not a
   person's action. (The plan had an `ingest_facility` permission; dropped.)
+  *Superseded by 2026-12-03 (PR #7): a feed uses a `facility_feed` account.*
 - **System names cannot be accounts,** so a system can never release a hold
   or approve a change under its own name.
 - **The runtime's people-facing methods take `actor` first.** This breaks
@@ -144,7 +145,7 @@ messages.
   `release_hold(actor, ...)`).
 - **Interface for the first real tool: not decided** (asked 2026-12-02).
 
-## 2026-12-02: steps 2 to 7 of the scope plan
+## 2026-12-02: steps 2 to 7 of the scope plan (PR #4)
 
 - **A runtime project is the only code that imports modules.** It looks up
   change requests by ID in the change log instead of accepting records, so a
@@ -176,7 +177,7 @@ messages.
   repository install and test in one step while each project still installs
   on its own.
 
-## 2026-12-01: scope expansion to the production system
+## 2026-12-01: scope expansion to the production system (PR #4)
 
 - **Expand the repository from R2R control to a modular production-system
   suite intended to run a real line.** Owner's decision on 2026-12-01. The

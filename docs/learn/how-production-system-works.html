@@ -1,0 +1,713 @@
+<!doctype html>
+<!-- source: how-production-system-works.md — edit that file, then regenerate this one -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the production system works</title>
+<style>
+/* Colours live only in these variables. Diagrams use them too, through the
+   classes below, so every drawing follows light and dark mode. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #1d2127;
+  --muted: #59626e;
+  --border: #d9dee5;
+  --surface: #f4f6f9;
+  --accent: #2563c9;
+  --code-bg: #eef1f5;
+  /* diagrams */
+  --d-fill: #ffffff;
+  --d-stroke: #59626e;
+  --d-text: #1d2127;
+  --d-sub: #4a525d;
+  --d-arrow: #59626e;
+  /* categories for boxes: a soft fill with a matching border */
+  --c1-fill: #e3edfd; --c1-stroke: #2563c9;
+  --c2-fill: #e2f3e8; --c2-stroke: #2b8552;
+  --c3-fill: #fcefd9; --c3-stroke: #b87309;
+  --c4-fill: #f1e7fa; --c4-stroke: #8447bd;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15181d;
+    --fg: #e4e7ec;
+    --muted: #9aa3ae;
+    --border: #2f363f;
+    --surface: #1c2027;
+    --accent: #7eaaf6;
+    --code-bg: #242a33;
+    --d-fill: #1c2027;
+    --d-stroke: #9aa3ae;
+    --d-text: #e4e7ec;
+    --d-sub: #b4bcc6;
+    --d-arrow: #9aa3ae;
+    --c1-fill: #1b2a45; --c1-stroke: #7eaaf6;
+    --c2-fill: #163222; --c2-stroke: #5cc08a;
+    --c3-fill: #3a2a0f; --c3-stroke: #e0a640;
+    --c4-fill: #2d2140; --c4-stroke: #b98ae6;
+  }
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 1.0625rem/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--accent); }
+code {
+  font: 0.9em ui-monospace, "Cascadia Code", Consolas, monospace;
+  background: var(--code-bg);
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+pre { background: var(--code-bg); padding: 0.8rem 1rem; border-radius: 6px; overflow-x: auto; }
+pre code { padding: 0; background: none; overflow-wrap: normal; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 1rem; top: 1rem; background: var(--bg); padding: 0.5rem; z-index: 1; }
+
+/* Layout: table of contents beside the text on wide screens, on top on phones. */
+.layout {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 3rem;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+nav.toc {
+  position: sticky;
+  top: 1.5rem;
+  align-self: start;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+nav.toc h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 0.6rem; }
+nav.toc ol { list-style: none; padding: 0; margin: 0; }
+nav.toc li { margin: 0.35rem 0; }
+nav.toc a { color: var(--muted); text-decoration: none; display: block; padding-left: 0.6rem; border-left: 2px solid transparent; }
+nav.toc a:hover { color: var(--fg); }
+nav.toc a[aria-current] { color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
+main { max-width: 75ch; min-width: 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding-top: 1rem; }
+  nav.toc { position: static; max-height: none; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }
+}
+
+header.page-head { border-bottom: 1px solid var(--border); margin-bottom: 2rem; }
+.eyebrow { color: var(--muted); font-size: 0.9rem; margin: 0; }
+h1 { font-size: 2.1rem; line-height: 1.2; margin: 0.3rem 0 0.8rem; }
+.lede { font-size: 1.15rem; }
+.checked { color: var(--muted); font-size: 0.9rem; }
+h2 { font-size: 1.5rem; line-height: 1.25; margin: 3rem 0 0.8rem; scroll-margin-top: 1rem; }
+h3 { font-size: 1.15rem; margin: 2rem 0 0.5rem; }
+section { scroll-margin-top: 1rem; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; display: block; overflow-x: auto; }
+th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--border); }
+th { background: var(--surface); }
+td:first-child code { white-space: nowrap; }
+.note { background: var(--surface); border-left: 3px solid var(--accent); padding: 0.7rem 1rem; border-radius: 0 6px 6px 0; }
+
+/* Figures: a wide diagram scrolls inside its own frame on a phone; the page never scrolls sideways. */
+figure { margin: 2rem 0; }
+figure .diagram { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 0.5rem; }
+figure svg { display: block; width: 100%; min-width: 34rem; height: auto; }
+figcaption { color: var(--muted); font-size: 0.95rem; margin-top: 0.6rem; }
+ul.legend { list-style: none; padding: 0; margin: 0.6rem 0 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: 0.9rem; color: var(--muted); }
+ul.legend .swatch { display: inline-block; width: 0.9em; height: 0.9em; border-radius: 3px; border: 1.5px solid; vertical-align: -0.1em; margin-right: 0.4em; }
+
+/* Diagram parts. Use these classes; never hard-code colours in the SVG. */
+svg.d text { fill: var(--d-text); font: 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+svg.d .name { font-weight: 600; }
+svg.d .sub { fill: var(--d-sub); font-size: 12.5px; }
+svg.d .box { fill: var(--d-fill); stroke: var(--d-stroke); stroke-width: 1.5; }
+svg.d .group { fill: none; stroke: var(--d-stroke); stroke-width: 1; stroke-dasharray: 5 4; }
+svg.d .c1 { fill: var(--c1-fill); stroke: var(--c1-stroke); }
+svg.d .c2 { fill: var(--c2-fill); stroke: var(--c2-stroke); }
+svg.d .c3 { fill: var(--c3-fill); stroke: var(--c3-stroke); }
+svg.d .c4 { fill: var(--c4-fill); stroke: var(--c4-stroke); }
+svg.d .arrow { fill: none; stroke: var(--d-arrow); stroke-width: 1.5; }
+svg.d .head { fill: var(--d-arrow); }
+/* Arrow labels get a halo in the page colour, so a line behind them never strikes through the text. */
+svg.d .label { font-size: 12.5px; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; }
+svg.d .step { fill: var(--accent); }
+svg.d .step-num { fill: var(--bg); font-size: 12px; font-weight: 700; }
+.swatch.c1 { background: var(--c1-fill); border-color: var(--c1-stroke); }
+.swatch.c2 { background: var(--c2-fill); border-color: var(--c2-stroke); }
+.swatch.c3 { background: var(--c3-fill); border-color: var(--c3-stroke); }
+.swatch.c4 { background: var(--c4-fill); border-color: var(--c4-stroke); }
+
+dl.glossary dt { font-weight: 600; margin-top: 1rem; scroll-margin-top: 1rem; }
+dl.glossary dd { margin: 0.2rem 0 0 0; }
+footer { margin-top: 4rem; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+
+@media print {
+  nav.toc, .skip { display: none; }
+  .layout { display: block; max-width: none; }
+  figure .diagram { overflow: visible; }
+  figure svg { min-width: 0; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<div class="layout">
+
+<nav class="toc" aria-label="Contents">
+  <h2>On this page</h2>
+  <ol>
+    <li><a href="#what-it-does">What the production system does</a></li>
+    <li><a href="#big-picture">The big picture</a></li>
+    <li><a href="#key-tech">Key technologies and how they connect</a></li>
+    <li><a href="#one-action">Follow one everyday action</a></li>
+    <li><a href="#data">Where data lives</a></li>
+    <li><a href="#repo-map">Repository map</a></li>
+    <li><a href="#build-run">Build and run</a></li>
+    <li><a href="#ground-rules">Ground rules for contributors</a></li>
+    <li><a href="#start-reading">Where to start reading</a></li>
+    <li><a href="#glossary">Glossary and acronyms</a></li>
+    <li><a href="#further-reading">Further reading</a></li>
+  </ol>
+</nav>
+
+<main id="content">
+<header class="page-head">
+  <p class="eyebrow">The production system · learning guide</p>
+  <h1>How the production system works</h1>
+  <p class="lede">This page teaches a developer or product owner new to the repository how the whole suite fits together: its parts, what it is built on, how one station cycle travels through it, where data lives, and where to start reading.</p>
+  <p class="checked">Checked against the code on <time datetime="2026-12-04">2026-12-04</time> (commit <code>15cbd5e</code>). This page is generated from <code>docs/learn/how-production-system-works.md</code>; edit that file, not this one.</p>
+</header>
+
+<section id="what-it-does">
+<h2>What the production system does</h2>
+<p>A consumer-device line has stations that screw, dispense, press and test, and people who set the stations up, watch the results, fix what breaks and decide what ships. The suite sits between them. It keeps every approved recipe and pushes it to the stations; it records every unit by serial number with its tests, defects and parts; it watches results with control charts and anomaly models and stops a station when something is wrong; and it gives each person screens and actions that match their role. Every change to the line, whether made by a person or by the automatic controller, is an approved change request on record.</p>
+</section>
+
+<section id="big-picture">
+<h2>The big picture</h2>
+<p>The suite has seven main parts. The <strong>site service</strong> is the only thing people and other systems talk to. Inside it, the <strong>runtime</strong> holds the site together: it is the only code that knows every module. The <strong>modules</strong> each do one job (recipes, changes, collection, SPC, anomaly detection, quality and more) and know nothing about each other. <strong>Equipment adapters</strong> talk to stations. The <strong>shared records</strong> are the common language, and the <strong>store</strong> keeps them.</p>
+
+<figure id="fig-overview">
+  <div class="diagram">
+    <svg class="d" viewBox="0 0 720 616" role="img" aria-label="The main parts of the suite and how they talk: people and test stations reach the site service, which calls the runtime; the runtime calls the modules and the OPC UA adapter; the adapter talks to the station PLC; the modules keep shared records in the site database.">
+      <title>The main parts of the suite and how they talk: people and test stations reach the site service, which calls the runtime; the runtime calls the modules and the OPC UA adapter; the adapter talks to the station PLC; the modules keep shared records in the site database.</title>
+      <defs>
+        <marker id="fig-overview-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="head" d="M0,0 L10,5 L0,10 z"/>
+        </marker>
+      </defs>
+
+      <rect class="box c1" x="100" y="20" width="170" height="64" rx="8"/>
+      <text x="185" y="48" text-anchor="middle" class="name">People in</text>
+      <text x="185" y="68" text-anchor="middle" class="name">browsers</text>
+
+      <rect class="box c1" x="450" y="20" width="170" height="64" rx="8"/>
+      <text x="535" y="48" text-anchor="middle" class="name">Test stations,</text>
+      <text x="535" y="68" text-anchor="middle" class="name">line feed</text>
+
+      <rect class="box c2" x="275" y="144" width="170" height="64" rx="8"/>
+      <text x="360" y="182" text-anchor="middle" class="name">Site service</text>
+
+      <rect class="box c2" x="275" y="268" width="170" height="64" rx="8"/>
+      <text x="360" y="306" text-anchor="middle" class="name">Runtime</text>
+
+      <rect class="box c3" x="40" y="392" width="200" height="86" rx="8"/>
+      <text x="140" y="414" text-anchor="middle" class="name">Modules</text>
+      <text x="140" y="433" text-anchor="middle" class="sub">recipe, change,</text>
+      <text x="140" y="451" text-anchor="middle" class="sub">collection, SPC,</text>
+      <text x="140" y="469" text-anchor="middle" class="sub">FDC, quality...</text>
+
+      <rect class="box c3" x="480" y="392" width="200" height="64" rx="8"/>
+      <text x="580" y="430" text-anchor="middle" class="name">OPC UA adapter</text>
+
+      <rect class="box c4" x="40" y="532" width="200" height="64" rx="8"/>
+      <text x="140" y="570" text-anchor="middle" class="name">Site database</text>
+
+      <rect class="box c1" x="480" y="532" width="200" height="64" rx="8"/>
+      <text x="580" y="560" text-anchor="middle" class="name">Assembly station</text>
+      <text x="580" y="580" text-anchor="middle" class="sub">PLC</text>
+
+      <line class="arrow" x1="185" y1="84" x2="320" y2="144" marker-end="url(#fig-overview-arrow)"/>
+      <text class="label" x="250" y="128" text-anchor="end">HTTPS, HTML forms</text>
+      <line class="arrow" x1="535" y1="84" x2="400" y2="144" marker-end="url(#fig-overview-arrow)"/>
+      <text class="label" x="470" y="128" text-anchor="start">HTTPS, JSON records</text>
+
+      <line class="arrow" x1="360" y1="208" x2="360" y2="268" marker-end="url(#fig-overview-arrow)"/>
+      <text class="label" x="370" y="243" text-anchor="start">calls, under one lock</text>
+
+      <line class="arrow" x1="320" y1="332" x2="190" y2="392" marker-end="url(#fig-overview-arrow)"/>
+      <text class="label" x="240" y="354" text-anchor="start">calls</text>
+      <line class="arrow" x1="400" y1="332" x2="540" y2="392" marker-end="url(#fig-overview-arrow)"/>
+      <text class="label" x="490" y="356" text-anchor="start">poll, push recipe and hold</text>
+
+      <line class="arrow" x1="140" y1="478" x2="140" y2="532" marker-end="url(#fig-overview-arrow)"/>
+      <text class="label" x="150" y="508" text-anchor="start">shared records</text>
+      <line class="arrow" x1="580" y1="456" x2="580" y2="532" marker-end="url(#fig-overview-arrow)"/>
+      <text class="label" x="590" y="498" text-anchor="start">OPC UA</text>
+    </svg>
+  </div>
+  <ul class="legend" aria-label="Legend">
+    <li><span class="swatch c1"></span>people and equipment</li>
+    <li><span class="swatch c2"></span>service and runtime</li>
+    <li><span class="swatch c3"></span>modules and adapter</li>
+    <li><span class="swatch c4"></span>stores data</li>
+  </ul>
+  <figcaption>Only the runtime knows every module; modules exchange shared records and never call each other.</figcaption>
+</figure>
+
+<p>Developer detail:</p>
+<ul>
+  <li>Site service: <code>service/src/mfg_service/</code> (<code>app.py</code> sign-in and sessions, <code>api.py</code> and <code>api_ops.py</code> the JSON API, <code>web.py</code> the screens, <code>runner.py</code> the loop).</li>
+  <li>Runtime: <code>runtime/src/mfg_runtime/site.py</code> (class <code>Site</code>).</li>
+  <li>Modules: one project each under <code>modules/</code>.</li>
+  <li>Adapter: <code>adapters/opcua/src/mfg_opcua/station.py</code> (class <code>OpcUaStation</code>).</li>
+  <li>Shared records and stores: <code>contracts/src/mfg_contracts/</code>.</li>
+</ul>
+</section>
+
+<section id="key-tech">
+<h2>Key technologies and how they connect</h2>
+<p>Everything is Python 3.11 or newer. The service is a FastAPI web application; data is kept in one SQLite database per site; stations are reached over OPC UA. The numerical modules use NumPy and SciPy.</p>
+
+<h3>Python dataclasses (the shared records)</h3>
+<p>Every record (<code>Run</code>, <code>Unit</code>, <code>TestResult</code>, <code>ChangeRequest</code> and so on) is a frozen dataclass that checks itself when created and converts to and from JSON. Defined in <code>contracts/src/mfg_contracts/</code>. The idea to hold on to: a record never changes; a new state is a new copy appended to a log.</p>
+
+<h3>SQLite</h3>
+<p>A database in one file, built into Python (<code>sqlite3</code>). The suite keeps every module's log in one table in <code>site.db</code>, with indexed lookups (<code>SqliteStore</code> in <code>contracts/src/mfg_contracts/store.py</code>). Writes use write-ahead logging with full sync, so a returned write survives a crash. The trap: it assumes one writing process, which is why the site folder is locked. <a href="https://www.sqlite.org/docs.html">Docs</a>.</p>
+
+<h3>FastAPI, Starlette and Uvicorn</h3>
+<p>FastAPI builds the web application and the JSON API on Starlette; Uvicorn serves it. Wired in <code>service/src/mfg_service/app.py</code>. Request handlers that use the runtime are plain functions that take the runtime's lock first. <a href="https://fastapi.tiangolo.com/">FastAPI docs</a>.</p>
+
+<h3>Jinja2</h3>
+<p>Renders the operator screens from templates in <code>service/src/mfg_service/templates/</code>. Output is escaped by default, so a record's text cannot inject markup.</p>
+
+<h3>httpx2 and joserfc (sign-in)</h3>
+<p>The service signs people in with OpenID Connect, written directly on httpx2 (HTTP client) and joserfc (checks the signed tokens), in <code>service/src/mfg_service/oidc.py</code>. The identity provider proves who someone is; what they may do comes from their suite account.</p>
+
+<h3>asyncua (OPC UA)</h3>
+<p>An open-source OPC UA library. The adapter uses its synchronous client; the simulated station uses its server. The trap: each client runs its own background thread, which must be stopped when the client is done.</p>
+
+<h3>NumPy, SciPy and pandas</h3>
+<p>Used by the control toolkit, anomaly detection and the workbench for linear algebra, statistics and tables.</p>
+
+<h3>The technology map</h3>
+<figure id="fig-tech">
+  <div class="diagram">
+    <svg class="d" viewBox="0 0 720 490" role="img" aria-label="The technology map: browsers and API clients reach Uvicorn and FastAPI over HTTPS; Uvicorn checks sign-in with the identity provider and calls the runtime and modules; the runtime reads and writes site.db and the traces folder and talks to the station PLC over OPC UA.">
+      <title>The technology map: browsers and API clients reach Uvicorn and FastAPI over HTTPS; Uvicorn checks sign-in with the identity provider and calls the runtime and modules; the runtime reads and writes site.db and the traces folder and talks to the station PLC over OPC UA.</title>
+      <defs>
+        <marker id="fig-tech-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="head" d="M0,0 L10,5 L0,10 z"/>
+        </marker>
+      </defs>
+
+      <rect class="box c1" x="10" y="30" width="150" height="64" rx="8"/>
+      <text x="85" y="68" text-anchor="middle" class="name">Browser</text>
+
+      <rect class="box c1" x="10" y="170" width="150" height="64" rx="8"/>
+      <text x="85" y="198" text-anchor="middle" class="name">API client</text>
+      <text x="85" y="218" text-anchor="middle" class="name">or feed</text>
+
+      <rect class="box c2" x="295" y="100" width="150" height="64" rx="8"/>
+      <text x="370" y="128" text-anchor="middle" class="name">Uvicorn and</text>
+      <text x="370" y="148" text-anchor="middle" class="name">FastAPI</text>
+
+      <rect class="box c1" x="560" y="100" width="150" height="64" rx="8"/>
+      <text x="635" y="128" text-anchor="middle" class="name">Identity</text>
+      <text x="635" y="148" text-anchor="middle" class="name">provider</text>
+
+      <rect class="box c3" x="295" y="250" width="150" height="64" rx="8"/>
+      <text x="370" y="278" text-anchor="middle" class="name">Runtime and</text>
+      <text x="370" y="298" text-anchor="middle" class="name">modules</text>
+
+      <rect class="box c4" x="10" y="400" width="150" height="64" rx="8"/>
+      <text x="85" y="438" text-anchor="middle" class="name">site.db</text>
+
+      <rect class="box c4" x="295" y="400" width="150" height="64" rx="8"/>
+      <text x="370" y="428" text-anchor="middle" class="name">traces</text>
+      <text x="370" y="448" text-anchor="middle" class="name">folder</text>
+
+      <rect class="box c1" x="560" y="400" width="150" height="64" rx="8"/>
+      <text x="635" y="428" text-anchor="middle" class="name">Station</text>
+      <text x="635" y="448" text-anchor="middle" class="name">PLC</text>
+
+      <line class="arrow" x1="160" y1="70" x2="295" y2="118" marker-end="url(#fig-tech-arrow)"/>
+      <text class="label" x="228" y="35" text-anchor="middle">HTTPS, HTML and</text>
+      <text class="label" x="228" y="57" text-anchor="middle">signed cookie</text>
+      <line class="arrow" x1="160" y1="194" x2="295" y2="146" marker-end="url(#fig-tech-arrow)"/>
+      <text class="label" x="228" y="203" text-anchor="middle">HTTPS, JSON and</text>
+      <text class="label" x="228" y="225" text-anchor="middle">bearer token</text>
+
+      <line class="arrow" x1="445" y1="132" x2="560" y2="132" marker-end="url(#fig-tech-arrow)"/>
+      <text class="label" x="502" y="101" text-anchor="middle">HTTPS, JSON</text>
+      <text class="label" x="502" y="123" text-anchor="middle">and JWT</text>
+
+      <line class="arrow" x1="370" y1="164" x2="370" y2="250" marker-end="url(#fig-tech-arrow)"/>
+      <text class="label" x="380" y="212" text-anchor="start">Python calls</text>
+
+      <line class="arrow" x1="295" y1="290" x2="110" y2="400" marker-end="url(#fig-tech-arrow)"/>
+      <text class="label" x="205" y="376" text-anchor="start">SQL via sqlite3</text>
+
+      <line class="arrow" x1="370" y1="314" x2="370" y2="400" marker-end="url(#fig-tech-arrow)"/>
+      <text class="label" x="380" y="362" text-anchor="start">NumPy files</text>
+
+      <line class="arrow" x1="445" y1="296" x2="620" y2="400" marker-end="url(#fig-tech-arrow)"/>
+      <text class="label" x="545" y="337" text-anchor="start">OPC UA binary</text>
+      <text class="label" x="545" y="359" text-anchor="start">over TCP</text>
+    </svg>
+  </div>
+  <ul class="legend" aria-label="Legend">
+    <li><span class="swatch c1"></span>outside the process</li>
+    <li><span class="swatch c2"></span>web server</li>
+    <li><span class="swatch c3"></span>runtime and modules</li>
+    <li><span class="swatch c4"></span>stores data</li>
+  </ul>
+  <figcaption>One process serves the web, runs the loop and is the only writer of the site's files.</figcaption>
+</figure>
+
+<table>
+  <thead><tr><th>Data system</th><th>What it holds</th><th>Read and written by</th></tr></thead>
+  <tbody>
+    <tr><td><code>site.db</code> (SQLite)</td><td>Every module's records: accounts, changes, recipes, runs, units, tests, defects, alarms, holds, tickets, controllers, quality</td><td>The runtime and modules, through <code>SqliteStore</code></td></tr>
+    <tr><td><code>traces/</code> folder</td><td>Sensor traces, one <code>.npy</code> file per run</td><td><code>modules/traces</code></td></tr>
+    <tr><td><code>site.lock</code></td><td>Marks the folder as open by one process</td><td><code>runtime/src/mfg_runtime/lock.py</code></td></tr>
+    <tr><td>Session cookie (browser)</td><td>Signed user ID, CSRF token, sign-in time</td><td><code>app.py</code></td></tr>
+    <tr><td>Identity provider</td><td>Who people are</td><td>Read at sign-in</td></tr>
+    <tr><td>Station PLC (OPC UA server)</td><td>Setpoints, cycle counter, serial, result, measured values, hold flag</td><td>The OPC UA adapter</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="one-action">
+<h2>Follow one everyday action</h2>
+<p>A screwdriving station finishes screwing a phone. Here is what happens, from the station to the operator's screen.</p>
+<ol>
+  <li>The station's PLC writes the serial number, result and torque, and adds one to its cycle counter.</li>
+  <li>Every <code>loop.tick_seconds</code> the service's loop runs <code>Runner.step</code> (<code>service/src/mfg_service/runner.py</code>), which takes the lock and calls <code>Site.tick</code> (<code>runtime/src/mfg_runtime/site.py</code>).</li>
+  <li><code>Site.tick</code> calls the adapter's <code>OpcUaStation.poll</code> (<code>adapters/opcua/src/mfg_opcua/station.py</code>). The counter moved, so it reads the cycle's nodes and returns records: the work order, the unit, a run naming the unit, one test result per measured value plus one for the cycle result, and a defect if the cycle was not OK.</li>
+  <li>The collector checks each record against what it refers to and stores it in <code>site.db</code> (<code>Collector.ingest</code>, <code>modules/collection/src/mfg_collection/collector.py</code>).</li>
+  <li>The runtime's <code>Site._on_record</code> hears every stored record. Measurements go to SPC (<code>SpcMonitor.observe</code>) and to any controller; traces go to anomaly detection. An alarm goes to <code>Site._react</code>, which holds the station (<code>HoldBoard.place</code>) and opens or escalates a ticket (<code>TicketQueue.from_alarm</code>). <em>Test results and defects from stations are stored and counted in yield, but no chart watches them yet.</em></li>
+  <li>The same step calls <code>Site.process_next</code> for each station listed in <code>loop.dispatch</code>: it writes the hold flag (<code>OpcUaStation.set_hold</code>) and pushes the released recipe if it changed (<code>OpcUaStation.process</code>).</li>
+  <li>A person opens the overview (<code>overview</code> in <code>service/src/mfg_service/web.py</code>), or looks the serial up through <code>GET /api/v1/units/{serial}</code>.</li>
+</ol>
+
+<figure id="fig-sequence">
+  <div class="diagram">
+    <svg class="d" viewBox="0 0 720 520" role="img" aria-label="The steps of one station cycle between five participants: the station PLC, Runner.step, the site runtime, the collector, and SPC, FDC, holds and tickets. Steps 1 to 6 match the numbered list.">
+      <title>The steps of one station cycle between five participants: the station PLC, Runner.step, the site runtime, the collector, and SPC, FDC, holds and tickets. Steps 1 to 6 match the numbered list.</title>
+      <defs>
+        <marker id="fig-sequence-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="head" d="M0,0 L10,5 L0,10 z"/>
+        </marker>
+      </defs>
+
+      <!-- lifelines -->
+      <line class="group" x1="70" y1="64" x2="70" y2="510"/>
+      <line class="group" x1="215" y1="64" x2="215" y2="510"/>
+      <line class="group" x1="360" y1="64" x2="360" y2="510"/>
+      <line class="group" x1="505" y1="64" x2="505" y2="510"/>
+      <line class="group" x1="650" y1="64" x2="650" y2="510"/>
+
+      <!-- participants -->
+      <rect class="box c1" x="5" y="14" width="130" height="50" rx="8"/>
+      <text x="70" y="44" text-anchor="middle" class="name">Station PLC</text>
+      <rect class="box c2" x="150" y="14" width="130" height="50" rx="8"/>
+      <text x="215" y="44" text-anchor="middle" class="name">Runner.step</text>
+      <rect class="box c2" x="295" y="14" width="130" height="50" rx="8"/>
+      <text x="360" y="35" text-anchor="middle" class="name">Site</text>
+      <text x="360" y="53" text-anchor="middle" class="name">(runtime)</text>
+      <rect class="box c3" x="440" y="14" width="130" height="50" rx="8"/>
+      <text x="505" y="44" text-anchor="middle" class="name">Collector</text>
+      <rect class="box c3" x="585" y="14" width="130" height="50" rx="8"/>
+      <text x="650" y="35" text-anchor="middle" class="name">SPC, FDC,</text>
+      <text x="650" y="53" text-anchor="middle" class="name">holds, tickets</text>
+
+      <!-- 1 -->
+      <path class="arrow" d="M70,110 L130,110 L130,134 L72,134" marker-end="url(#fig-sequence-arrow)"/>
+      <text class="label" x="142" y="126" text-anchor="start">cycle done, counter + 1</text>
+      <circle class="step" cx="52" cy="110" r="9"/>
+      <text class="step-num" x="52" y="114" text-anchor="middle">1</text>
+
+      <!-- 2 -->
+      <line class="arrow" x1="215" y1="180" x2="358" y2="180" marker-end="url(#fig-sequence-arrow)"/>
+      <text class="label" x="290" y="170" text-anchor="middle">tick</text>
+      <circle class="step" cx="233" cy="180" r="9"/>
+      <text class="step-num" x="233" y="184" text-anchor="middle">2</text>
+
+      <!-- 3 -->
+      <line class="arrow" x1="360" y1="232" x2="72" y2="232" marker-end="url(#fig-sequence-arrow)"/>
+      <text class="label" x="215" y="222" text-anchor="middle">poll: read counter and cycle nodes</text>
+      <circle class="step" cx="342" cy="232" r="9"/>
+      <text class="step-num" x="342" y="236" text-anchor="middle">3</text>
+
+      <!-- 4 -->
+      <line class="arrow" x1="360" y1="284" x2="503" y2="284" marker-end="url(#fig-sequence-arrow)"/>
+      <text class="label" x="450" y="274" text-anchor="middle">ingest records</text>
+      <circle class="step" cx="378" cy="284" r="9"/>
+      <text class="step-num" x="378" y="288" text-anchor="middle">4</text>
+
+      <!-- 5a -->
+      <line class="arrow" x1="505" y1="336" x2="362" y2="336" marker-end="url(#fig-sequence-arrow)"/>
+      <text class="label" x="425" y="326" text-anchor="middle">each stored record</text>
+      <circle class="step" cx="487" cy="336" r="9"/>
+      <text class="step-num" x="487" y="340" text-anchor="middle">5</text>
+
+      <!-- 5b -->
+      <line class="arrow" x1="360" y1="388" x2="648" y2="388" marker-end="url(#fig-sequence-arrow)"/>
+      <text class="label" x="520" y="378" text-anchor="middle">check, alarm, hold, ticket</text>
+      <circle class="step" cx="378" cy="388" r="9"/>
+      <text class="step-num" x="378" y="392" text-anchor="middle">5</text>
+
+      <!-- 6a -->
+      <line class="arrow" x1="215" y1="440" x2="358" y2="440" marker-end="url(#fig-sequence-arrow)"/>
+      <text class="label" x="300" y="430" text-anchor="middle">process_next</text>
+      <circle class="step" cx="233" cy="440" r="9"/>
+      <text class="step-num" x="233" y="444" text-anchor="middle">6</text>
+
+      <!-- 6b -->
+      <line class="arrow" x1="360" y1="490" x2="72" y2="490" marker-end="url(#fig-sequence-arrow)"/>
+      <text class="label" x="215" y="480" text-anchor="middle">hold flag, recipe if changed</text>
+      <circle class="step" cx="342" cy="490" r="9"/>
+      <text class="step-num" x="342" y="494" text-anchor="middle">6</text>
+    </svg>
+  </div>
+  <figcaption>The loop both collects and pushes; a hold reaches the station on the next step.</figcaption>
+</figure>
+</section>
+
+<section id="data">
+<h2>Where data lives</h2>
+<p>All of a site's state is in its folder: <code>site.db</code> and <code>traces/</code>. Nothing is edited or deleted: a change is a new record appended to a log, and the current state is the latest copy. There is one copy, written by one process, so there is no question of which copy wins. Station PLCs hold only their current cycle; the service copies it on each poll.</p>
+<table>
+  <thead><tr><th>Store</th><th>Holds</th><th>Where</th><th>Backed up by</th></tr></thead>
+  <tbody>
+    <tr><td><code>site.db</code></td><td>All records</td><td>The site folder (a Docker volume in production)</td><td><code>mfg-service backup</code>, safe while running</td></tr>
+    <tr><td><code>traces/</code></td><td>Trace samples</td><td>The site folder</td><td>Any file copy; files never change</td></tr>
+    <tr><td>Browser cookie</td><td>Session only</td><td>The browser</td><td>Not needed</td></tr>
+    <tr><td>Station PLC</td><td>The latest cycle</td><td>The station</td><td>Not needed: copied on each poll</td></tr>
+  </tbody>
+</table>
+<p>Opening a site reads only what it needs (recent chart points, anomaly baselines, the last 500 runs per controller), so start-up does not slow down as lots accumulate.</p>
+</section>
+
+<section id="repo-map">
+<h2>Repository map</h2>
+<p>The folders form layers. Shared records are at the bottom; modules and adapters use only them; the runtime uses everything below it; the service uses the runtime. <code>tests/test_module_boundaries.py</code> enforces this.</p>
+
+<figure id="fig-layers">
+  <div class="diagram">
+    <svg class="d" viewBox="0 0 720 490" role="img" aria-label="The repository layers: the service imports the runtime; the runtime imports the modules and the adapters; modules and adapters import only the shared records in contracts.">
+      <title>The repository layers: the service imports the runtime; the runtime imports the modules and the adapters; modules and adapters import only the shared records in contracts.</title>
+      <defs>
+        <marker id="fig-layers-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="head" d="M0,0 L10,5 L0,10 z"/>
+        </marker>
+      </defs>
+
+      <rect class="box c2" x="260" y="20" width="200" height="68" rx="8"/>
+      <text x="360" y="44" text-anchor="middle" class="name">service</text>
+      <text x="360" y="63" text-anchor="middle" class="sub">sign-in, API,</text>
+      <text x="360" y="81" text-anchor="middle" class="sub">screens, loop</text>
+
+      <rect class="box c2" x="260" y="140" width="200" height="68" rx="8"/>
+      <text x="360" y="164" text-anchor="middle" class="name">runtime</text>
+      <text x="360" y="184" text-anchor="middle" class="sub">the site</text>
+
+      <rect class="box c3" x="60" y="270" width="200" height="68" rx="8"/>
+      <text x="160" y="294" text-anchor="middle" class="name">modules</text>
+      <text x="160" y="314" text-anchor="middle" class="sub">one job each</text>
+
+      <rect class="box c3" x="460" y="270" width="200" height="68" rx="8"/>
+      <text x="560" y="294" text-anchor="middle" class="name">adapters</text>
+      <text x="560" y="314" text-anchor="middle" class="sub">equipment</text>
+
+      <rect class="box c4" x="260" y="400" width="200" height="68" rx="8"/>
+      <text x="360" y="424" text-anchor="middle" class="name">contracts</text>
+      <text x="360" y="443" text-anchor="middle" class="sub">shared records</text>
+      <text x="360" y="461" text-anchor="middle" class="sub">and stores</text>
+
+      <line class="arrow" x1="360" y1="88" x2="360" y2="140" marker-end="url(#fig-layers-arrow)"/>
+      <text class="label" x="370" y="119" text-anchor="start">imports</text>
+
+      <line class="arrow" x1="310" y1="208" x2="190" y2="270" marker-end="url(#fig-layers-arrow)"/>
+      <text class="label" x="272" y="240" text-anchor="start">imports</text>
+      <line class="arrow" x1="410" y1="208" x2="530" y2="270" marker-end="url(#fig-layers-arrow)"/>
+      <text class="label" x="448" y="240" text-anchor="end">imports</text>
+
+      <line class="arrow" x1="190" y1="338" x2="310" y2="400" marker-end="url(#fig-layers-arrow)"/>
+      <text class="label" x="236" y="392" text-anchor="end">imports</text>
+      <line class="arrow" x1="530" y1="338" x2="410" y2="400" marker-end="url(#fig-layers-arrow)"/>
+      <text class="label" x="484" y="392" text-anchor="start">imports</text>
+    </svg>
+  </div>
+  <figcaption>Arrows point to what a layer may import; nothing imports upwards.</figcaption>
+</figure>
+
+<table>
+  <thead><tr><th>Folder</th><th>What it holds</th></tr></thead>
+  <tbody>
+    <tr><td><code>contracts/</code></td><td>Shared records, the lookup interface, SQLite and file stores</td></tr>
+    <tr><td><code>modules/</code></td><td>access, change, recipe, collection, traces, control, spc, fdc, facility, maintenance, quality, resources, workbench</td></tr>
+    <tr><td><code>adapters/</code></td><td><code>opcua</code>: the station adapter and a simulated station</td></tr>
+    <tr><td><code>runtime/</code></td><td><code>Site</code>, holds, the site lock, the simulated-line adapter</td></tr>
+    <tr><td><code>service/</code></td><td>The web application, the loop, the <code>mfg-service</code> command, Docker files</td></tr>
+    <tr><td><code>sim/</code></td><td>A simulated continuous-process line used by many tests</td></tr>
+    <tr><td><code>playbooks/</code></td><td>Procedures for people</td></tr>
+    <tr><td><code>tests/</code></td><td>Rules across the repository</td></tr>
+    <tr><td><code>docs/</code></td><td>This page, the knowledge base, manuals, design record</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="build-run">
+<h2>Build and run</h2>
+<p>Install everything and run the tests:</p>
+<pre><code>pip install -r requirements-dev.txt</code></pre>
+<pre><code>pytest</code></pre>
+<p>Run the service locally in developer mode (sign in by picking an account; only allowed on 127.0.0.1): write a <code>site.toml</code> with <code>auth.mode = "dev"</code>, set <code>MFG_SESSION_SECRET</code>, create two administrators with <code>mfg-service bootstrap</code>, then:</p>
+<pre><code>mfg-service run --config site.toml</code></pre>
+<p>The <a href="../manuals/installation.md">installation</a> and <a href="../manuals/operations.md">operations</a> manuals have the details.</p>
+</section>
+
+<section id="ground-rules">
+<h2>Ground rules for contributors</h2>
+<ul>
+  <li><strong>Modules import only <code>mfg_contracts</code>.</strong> Otherwise a site cannot replace one module without touching others. Enforced by <code>tests/test_module_boundaries.py</code>.</li>
+  <li><strong>Every change to the line is an approved change request, used once.</strong> The runtime looks the request up in the change log; it never trusts one handed to it.</li>
+  <li><strong>People act through the runtime with their user ID first.</strong> The runtime checks the account and role, and records refusals.</li>
+  <li><strong>Never edit or delete stored records.</strong> Append a new copy; the logs are the audit trail.</li>
+  <li><strong>Lookups use index fields only</strong> (<code>INDEX</code> in <code>contracts/src/mfg_contracts/store.py</code>), so every lookup is indexed.</li>
+  <li><strong>One process per site folder.</strong> Close a <code>Site</code> (or use <code>with Site(...)</code>).</li>
+  <li><strong>Stop every OPC UA client you start</strong>, or its thread keeps the process alive.</li>
+  <li><strong>Seed every random step; give every timestamp a timezone.</strong></li>
+  <li><strong>Test file names are unique across the repository.</strong></li>
+</ul>
+</section>
+
+<section id="start-reading">
+<h2>Where to start reading</h2>
+<table>
+  <thead><tr><th>To change…</th><th>Start in</th><th>Then read</th></tr></thead>
+  <tbody>
+    <tr><td>What a station reports</td><td><code>adapters/opcua/src/mfg_opcua/station.py</code></td><td><code>mapping.py</code>, <code>adapters/opcua/README.md</code></td></tr>
+    <tr><td>What happens to a stored record</td><td><code>runtime/src/mfg_runtime/site.py</code> (<code>_on_record</code>, <code>_react</code>)</td><td><code>modules/spc/src/mfg_spc/monitor.py</code></td></tr>
+    <tr><td>A record's fields</td><td><code>contracts/src/mfg_contracts/</code></td><td><code>store.py</code> (<code>INDEX</code>)</td></tr>
+    <tr><td>A screen</td><td><code>service/src/mfg_service/web.py</code></td><td><code>templates/</code></td></tr>
+    <tr><td>The API</td><td><code>service/src/mfg_service/api.py</code>, <code>api_ops.py</code></td><td><code>views.py</code></td></tr>
+    <tr><td>Who may do what</td><td><code>modules/access/src/mfg_access/control.py</code></td><td><code>playbooks/README.md</code></td></tr>
+    <tr><td>Yield and genealogy</td><td><code>modules/quality/src/mfg_quality/yields.py</code></td><td><code>modules/collection/src/mfg_collection/collector.py</code></td></tr>
+    <tr><td>The controller</td><td><code>modules/control/src/r2r_control/online/controller.py</code></td><td><code>docs/knowledge/run-to-run-control.md</code></td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="glossary">
+<h2>Glossary and acronyms</h2>
+<p>Domain terms (yield, genealogy, control limits and so on) are in the <a href="../knowledge/README.md#glossary">knowledge base glossary</a>. The project's own names:</p>
+<dl class="glossary">
+  <dt id="g-site">Site</dt>
+  <dd>One plant's instance of the suite; one folder, one service.</dd>
+  <dt id="g-runtime">Runtime</dt>
+  <dd>The <code>Site</code> class that wires modules and equipment together.</dd>
+  <dt id="g-module">Module</dt>
+  <dd>A project under <code>modules/</code> that does one job.</dd>
+  <dt id="g-shared-record">Shared record</dt>
+  <dd>A dataclass in <code>mfg_contracts</code>; the only thing modules exchange.</dd>
+  <dt id="g-store">Store / log</dt>
+  <dd>Where records are appended; <code>SqliteLog</code> in production.</dd>
+  <dt id="g-adapter">Adapter</dt>
+  <dd>Code that connects one kind of equipment.</dd>
+  <dt id="g-station">Station</dt>
+  <dd>One assembly or test machine.</dd>
+  <dt id="g-dispatch">Dispatch</dt>
+  <dd>What a tool should run now: a recipe version plus any adjustment.</dd>
+  <dt id="g-standing-approval">Standing approval</dt>
+  <dd>An approved change that lets the controller make automatic adjustments inside limits.</dd>
+  <dt id="g-line-feed">Line feed</dt>
+  <dd>The endpoint where test stations send records.</dd>
+</dl>
+<h3>Acronyms</h3>
+<table id="acronyms">
+  <thead><tr><th>Acronym</th><th>Stands for</th><th>In this project</th></tr></thead>
+  <tbody>
+    <tr><td>API</td><td>Application Programming Interface</td><td>The JSON interface at <code>/api/v1</code></td></tr>
+    <tr><td>AMQP</td><td>Advanced Message Queuing Protocol</td><td>IPC-CFX's transport; not used here</td></tr>
+    <tr><td>CFX</td><td>Connected Factory Exchange (IPC-2591)</td><td>Electronics-line standard; dropped</td></tr>
+    <tr><td>CSRF</td><td>Cross-Site Request Forgery</td><td>Attack the session token on every form prevents</td></tr>
+    <tr><td>DOE</td><td>Design of Experiments</td><td>Planned experiments to measure gains (<code>workbench</code>)</td></tr>
+    <tr><td>DPU</td><td>Defects Per Unit</td><td>Yield measure in <code>quality</code></td></tr>
+    <tr><td>EMS</td><td>Electronics Manufacturing Service</td><td>The supplier of the boards</td></tr>
+    <tr><td>EWMA</td><td>Exponentially Weighted Moving Average</td><td>A simple run-to-run estimator</td></tr>
+    <tr><td>FDC</td><td>Fault Detection and Classification</td><td>Anomaly detection on traces (<code>modules/fdc</code>)</td></tr>
+    <tr><td>FPY</td><td>First-Pass Yield</td><td>Share passing a station first time</td></tr><tr><td>HTML</td><td>HyperText Markup Language</td><td>The operator screens' page format</td></tr><tr><td>HTTP, HTTPS</td><td>Hypertext Transfer Protocol (Secure)</td><td>How browsers and API clients reach the service; HTTPS is the encrypted form</td></tr><tr><td>ID</td><td>Identifier</td><td>A unique name such as a serial number or user ID</td></tr>
+    <tr><td>JSON</td><td>JavaScript Object Notation</td><td>Text format of records on the wire</td></tr>
+    <tr><td>JWT</td><td>JSON Web Token</td><td>Signed sign-in tokens</td></tr>
+    <tr><td>LSL, USL</td><td>Lower, Upper Specification Limit</td><td>What a result must meet</td></tr>
+    <tr><td>MES</td><td>Manufacturing Execution System</td><td>Plant software that may send work orders</td></tr>
+    <tr><td>MHE</td><td>Moving Horizon Estimation</td><td>The control toolkit's estimator (<code>controller/mhe</code>)</td></tr>
+    <tr><td>MPC</td><td>Model Predictive Control</td><td>The controller's move calculation (<code>controller/mpc</code>)</td></tr>
+    <tr><td>OIDC</td><td>OpenID Connect</td><td>How people sign in (<code>oidc.py</code>)</td></tr>
+    <tr><td>OPC UA</td><td>Open Platform Communications Unified Architecture</td><td>Station interface (<code>adapters/opcua</code>)</td></tr>
+    <tr><td>PCA</td><td>Principal Component Analysis</td><td>Basis of the anomaly model</td></tr>
+    <tr><td>PKCE</td><td>Proof Key for Code Exchange</td><td>Protects the sign-in code exchange</td></tr>
+    <tr><td>PLC</td><td>Programmable Logic Controller</td><td>The computer running a station</td></tr>
+    <tr><td>R2R</td><td>Run-to-Run (control)</td><td>Adjusting between runs (<code>r2r_control</code>)</td></tr>
+    <tr><td>RTY</td><td>Rolled Throughput Yield</td><td>Chance of passing every station first time</td></tr>
+    <tr><td>SECS/GEM</td><td>SEMI Equipment Communications Standard / Generic Equipment Model</td><td>Wafer-fab interface; not used</td></tr>
+    <tr><td>SMT</td><td>Surface-Mount Technology</td><td>Board assembly; done by the supplier</td></tr>
+    <tr><td>SPC</td><td>Statistical Process Control</td><td>Control charts (<code>modules/spc</code>)</td></tr>
+    <tr><td>SPE</td><td>Squared Prediction Error</td><td>An anomaly score</td></tr>
+    <tr><td>SQL</td><td>Structured Query Language</td><td>How the store reads <code>site.db</code></td></tr><tr><td>TCP</td><td>Transmission Control Protocol</td><td>The network transport OPC UA runs on</td></tr>
+    <tr><td>TOML</td><td>Tom's Obvious Minimal Language</td><td>Format of <code>site.toml</code> and station mappings</td></tr>
+    <tr><td>WAL</td><td>Write-Ahead Logging</td><td>SQLite's crash-safe write mode</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="further-reading">
+<h2>Further reading</h2>
+<ul>
+  <li><a href="../knowledge/README.md">Knowledge base</a>: the domain, from zero.</li>
+  <li><a href="../design/DECISIONS.md">Design decisions</a> and <a href="../design/README.md">plans</a>.</li>
+  <li><a href="../manuals/operator-guide.md">Operator guide</a>, <a href="../manuals/operations.md">operations manual</a>, <a href="../manuals/installation.md">installation</a>, <a href="../manuals/troubleshooting.md">troubleshooting</a>.</li>
+  <li><a href="../reference-design.md">Reference design</a>: the full map of modules.</li>
+</ul>
+</section>
+
+<footer>
+  <p>Checked against the code on 2026-12-04. Generated from <code>docs/learn/how-production-system-works.md</code>.</p>
+</footer>
+</main>
+</div>
+
+<script>
+/* Optional: highlight the section in view in the table of contents.
+   The page reads the same without it. */
+(() => {
+  const links = new Map();
+  document.querySelectorAll('nav.toc a[href^="#"]').forEach(a => links.set(a.getAttribute('href').slice(1), a));
+  if (!('IntersectionObserver' in window) || links.size === 0) return;
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      links.forEach(a => a.removeAttribute('aria-current'));
+      const link = links.get(entry.target.id);
+      if (link) link.setAttribute('aria-current', 'true');
+    });
+  }, { rootMargin: '0px 0px -75% 0px' });
+  links.forEach((_, id) => {
+    const target = document.getElementById(id);
+    if (target) observer.observe(target);
+  });
+})();
+</script>
+</body>
+</html>
