@@ -10,6 +10,8 @@ from .access import AccessDenied, UserAccount
 from .alarm import Alarm, Severity
 from .change import ChangeRequest, ChangeStatus
 from .data import Measurement, TraceRef
+from .discrete import (Assembly, ChildKind, Defect, DefectStatus, TestResult, Unit,
+                       UnitRun)
 from .master import Lot, ParameterDef, ParameterKind, ToolDef
 from .ops import ControllerSetting, ControlLimits, FacilityReading, Hold, Ticket, TicketStatus
 from .quality import (CertificateValue, Complaint, Decision, MaterialLot, MaterialUse,
@@ -18,14 +20,14 @@ from .recipe import AdjustmentLimits, RecipeAdjustment, RecipeStatus, RecipeVers
 from .run import Run
 from .store import INDEX, JsonlLog, MemoryLog, SqliteLog, SqliteStore, read_jsonl
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 #: Every record type by name, for decoding stored or received records.
 RECORD_TYPES = {cls.__name__: cls for cls in (
     AccessDenied, AdjustmentLimits, Alarm, CertificateValue, ChangeRequest, Complaint, ControllerSetting, ControlLimits,
     FacilityReading, Hold, Lot, MaterialLot, MaterialUse, Measurement, ParameterDef,
     QualityDisposition, RecipeAdjustment, RecipeVersion, Run, Ticket, ToolDef, TraceRef,
-    UserAccount)}
+    UserAccount, Unit, Assembly, TestResult, Defect, UnitRun)}
 
 
 def record_from_dict(data):
@@ -44,4 +46,5 @@ __all__ = ["SCHEMA_VERSION", "ContractError", "Record", "RECORD_TYPES", "record_
            "QualityDisposition",
            "AdjustmentLimits", "RecipeAdjustment", "RecipeStatus", "RecipeVersion", "Run",
            "JsonlLog", "MemoryLog", "SqliteLog", "SqliteStore", "INDEX", "read_jsonl",
-           "AccessDenied", "UserAccount"]
+           "AccessDenied", "UserAccount", "Unit", "Assembly", "ChildKind", "TestResult",
+           "Defect", "DefectStatus", "UnitRun"]

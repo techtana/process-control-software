@@ -86,6 +86,16 @@ and their limits go in the master-data file (`site.master_data`), as `ToolDef`
 records whose `tool_type` starts with `facility:`. Readings are judged and
 not stored; the alarms they raise are.
 
+## Test-station and line feed
+
+Test stations and line systems that can export results send them to
+`POST /api/v1/line/records` as a list of shared records in their JSON form
+(`{"record": "TestResult", ...}`): units, runs (with `unit_ids`), component
+links (`Assembly`), test results and defects. Use a system account with the
+`line_feed` role and a bearer token. The response counts accepted,
+duplicate (already stored, safe to resend), held (waiting for a unit or run
+not yet sent) and refused records with reasons.
+
 ## Health and monitoring
 
 - `GET /healthz` returns 200 while the loop is running and has collected

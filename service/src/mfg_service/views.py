@@ -172,3 +172,25 @@ def investigation(site: Site, complaint_id: str) -> dict:
             "shared": {k: [[v, n] for v, n in vals] for k, vals in rep.shared.items()},
             "containment": {k: list(v) for k, v in rep.containment.items()},
             "lots": {k: lot_trace(t) for k, t in rep.traces.items()}}
+
+
+# ----- serialized units -----
+
+def unit_history(site: Site, unit_id: str) -> dict:
+    h = site.collection.unit_history(unit_id)
+    return {"unit": h["unit"].to_dict(),
+            "runs": [r.to_dict() for r in h["runs"]],
+            "tests": [t.to_dict() for t in h["tests"]],
+            "defects": [d.to_dict() for d in h["defects"]],
+            "components": [a.to_dict() for a in h["components"]],
+            "used_in": list(h["used_in"])}
+
+
+def line_yield(site: Site, limit: int, by: str) -> dict:
+    y = site.line_yield(limit=limit, by=by)
+    return {"results_used": y["results_used"],
+            "rolled_throughput_yield": y["rolled_throughput_yield"],
+            "stations": [{"station": s.station, "units": s.units, "first_pass": s.first_pass,
+                          "final_pass": s.final_pass, "fpy": s.fpy,
+                          "final_yield": s.final_yield} for s in y["stations"].values()],
+            "pareto": [{"code": c, "count": n, "cumulative": cum} for c, n, cum in y["pareto"]]}

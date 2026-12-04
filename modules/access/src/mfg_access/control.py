@@ -11,7 +11,7 @@ Permissions are strings:
     approve:<target_kind>   approve or reject one
     apply:<target_kind>     carry an approved one out, or roll it back
     draft_recipe, release_hold, attach_controller,
-    open_ticket, work_tickets, feed_facility,
+    open_ticket, work_tickets, feed_facility, feed_line, repair_units,
     receive_material, inspect_material, release_lot, record_complaint
 
 ``target_kind`` is the change request's kind: ``recipe``,
@@ -54,7 +54,7 @@ DEFAULT_ROLES: Mapping[str, frozenset[str]] = {
     "equipment_engineer": _perms(
         "release_hold", "open_ticket", "work_tickets",
         "propose:fdc_model", "apply:fdc_model", "propose:procedure"),
-    "technician": _perms("release_hold", "open_ticket", "work_tickets"),
+    "technician": _perms("release_hold", "open_ticket", "work_tickets", "repair_units"),
     "process_control_engineer": _perms(
         "attach_controller",
         "propose:standing_approval", "apply:standing_approval",
@@ -69,8 +69,9 @@ DEFAULT_ROLES: Mapping[str, frozenset[str]] = {
     "operations_lead": _perms("release_hold", "open_ticket", "work_tickets",
                               "approve:procedure", "apply:procedure"),
     "admin": _perms("propose:user_access", "approve:user_access", "apply:user_access"),
-    # Accounts for systems that send data (not people): a facility sensor feed.
+    # Accounts for systems that send data (not people).
     "facility_feed": _perms("feed_facility"),
+    "line_feed": _perms("feed_line"),     # test stations, line systems: units, tests, defects
 }
 
 

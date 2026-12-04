@@ -18,6 +18,13 @@ Statistical process control on measurements. Part of the
 - `capability(values, lsl, usl)` gives Cpk and Ppk.
 - Alarm IDs are deterministic, so replaying measurements raises nothing new.
 
+## Attribute charts
+
+`p_chart(failing, sizes)` for the share of failing units per sample and
+`u_chart(defects, units)` for defects per unit, each with per-sample 3-sigma
+limits (samples may differ in size). Give `center=` to monitor new samples
+against an approved center.
+
 ## Limits
 
 - Individuals charts only; no X-bar/R or EWMA charts yet.

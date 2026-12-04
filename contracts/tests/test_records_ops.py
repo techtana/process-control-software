@@ -4,9 +4,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from mfg_contracts import (AccessDenied, CertificateValue, ControllerSetting, Complaint, ContractError, ControlLimits, Decision,
-                           FacilityReading, Hold, MaterialLot, MaterialUse, QualityDisposition,
-                           Ticket, TicketStatus, UserAccount)
+from mfg_contracts import (AccessDenied, Assembly, CertificateValue, Complaint, ContractError,
+                           ControllerSetting, ControlLimits, Decision, Defect, FacilityReading,
+                           Hold, MaterialLot, MaterialUse, QualityDisposition, Run, TestResult,
+                           Ticket, TicketStatus, Unit, UnitRun, UserAccount)
 
 T0 = datetime(2026, 1, 1, 8, 0, tzinfo=timezone.utc)
 
@@ -38,6 +39,15 @@ def more_records():
                      reason="no permission", at=T0),
         ControllerSetting(tool_id="T1", recipe_id="RC", settings='{"targets": {"y": 1.0}}',
                           attached_by="u1", attached_at=T0),
+        Unit(unit_id="SN1", product_id="PHONE-A", created_at=T0, lot_id="WO1", panel_id="PNL1"),
+        Assembly(parent_unit_id="SN1", child_kind="material_lot", child_id="REEL7",
+                 assembled_at=T0, position="U12", run_id="R1"),
+        TestResult(result_id="TR1", unit_id="SN1", tool_id="FCT1", test_name="vbat",
+                   passed=True, value=3.7, lsl=3.6, usl=3.9, unit="V", tested_at=T0),
+        Defect(defect_id="D1", unit_id="SN1", tool_id="AOI1", code="BRIDGE", location="U12",
+               found_at=T0, status="repaired", closed_by="tech-1",
+               closed_at=T0 + timedelta(minutes=5)),
+        UnitRun(unit_id="SN1", run_id="R1"),
     ]
 
 
@@ -98,3 +108,23 @@ def test_account_roles_are_sorted_and_checked():
         UserAccount(user_id="u1", display_name="U", active=1, changed_at=T0, change_id="C1")
     with pytest.raises(ContractError, match="reason"):
         AccessDenied(actor="u1", action="x", reason="", at=T0)
+
+
+def test_discrete_record_rules():
+    with pytest.raises(ContractError, match="disagrees"):
+        TestResult(result_id="T", unit_id="SN", tool_id="FCT", test_name="v", passed=True,
+                   value=4.0, lsl=3.6, usl=3.9, tested_at=T0)
+    assert not TestResult(result_id="T", unit_id="SN", tool_id="FCT", test_name="v",
+                          passed=False, value=4.0, usl=3.9, tested_at=T0).passed
+    with pytest.raises(ContractError, match="attempt"):
+        TestResult(result_id="T", unit_id="SN", tool_id="FCT", test_name="v", passed=True,
+                   attempt=0, tested_at=T0)
+    with pytest.raises(ContractError, match="itself"):
+        Assembly(parent_unit_id="SN", child_kind="unit", child_id="SN", assembled_at=T0)
+    with pytest.raises(ContractError, match="closed_by and closed_at"):
+        Defect(defect_id="D", unit_id="SN", tool_id="AOI", code="X", found_at=T0,
+               status="scrapped")
+    with pytest.raises(ContractError, match="twice"):
+        Run(run_id="R", lot_id="L", tool_id="T", recipe_id="RC", recipe_version=1,
+            setpoints_recommended={}, setpoints_used={}, started_at=T0, ended_at=T0,
+            unit_ids=("SN1", "SN1"))

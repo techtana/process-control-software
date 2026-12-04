@@ -11,6 +11,7 @@ reasons. The decision log is [DECISIONS.md](DECISIONS.md).
 | 2026-10-24 | [Future work](plans/2026-10-24-future-work.md) | Proposed |
 | 2026-10-25 | [Code review and review fixes](plans/2026-10-25-code-review-and-fixes.md) | Done 2026-10-26 (one fix dropped) |
 | 2026-12-01 | [Expanding the scope to the production system](plans/2026-12-01-production-system-scope.md) | Direction accepted 2026-12-01; steps 0 and 1 done 2026-12-01, steps 2 to 7 done 2026-12-02 (simulation only). Map: [reference design](../reference-design.md) |
+| 2026-12-03 | [Consumer-device assembly: what changes](plans/2026-12-03-consumer-device-assembly.md) | Step 1 (serialized data model) done 2026-12-03; steps 2 to 6 proposed |
 | 2026-12-02 | [Site service: sign-in, API and operator screen](plans/2026-12-02-site-service.md) | Built 2026-12-02 (Docker image not yet built) |
 
 The revised specification that 0.2.0 was built against is not in the

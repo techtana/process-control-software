@@ -197,3 +197,61 @@ def complaints(request: Request, limit: int = 50, uid: str = Depends(actor)):
 def investigation(request: Request, complaint_id: str, uid: str = Depends(actor)):
     with runner(request).locked() as site:
         return views.investigation(site, complaint_id)
+
+
+# ----- serialized units -----
+
+class LineRecordsBody(BaseModel):
+    records: list[dict]
+
+
+class CloseDefectBody(BaseModel):
+    status: str = Field(pattern="^(repaired|scrapped|false_call)$")
+    note: str = ""
+
+
+@router.post("/line/records")
+def line_records(request: Request, body: LineRecordsBody, uid: str = Depends(actor)):
+    """For a line or test-station account (role ``line_feed``). Each item is a
+    record in the shared JSON form (``"record": "Unit"``, ``"TestResult"``, ...)."""
+    from fastapi import HTTPException
+    from mfg_contracts import record_from_dict
+    records = []
+    for i, item in enumerate(body.records):
+        try:
+            records.append(record_from_dict(item))
+        except (ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(422, f"record {i} cannot be read: {exc}") from None
+    with runner(request).locked() as site:
+        report = site.ingest_line(uid, records)
+    return {"accepted": len(report.accepted), "duplicates": len(report.duplicates),
+            "held": len(report.held),
+            "refused": [{"record": type(r).__name__, "reason": why}
+                        for r, why in report.refused]}
+
+
+@router.get("/units/{unit_id}")
+def unit(request: Request, unit_id: str, uid: str = Depends(actor)):
+    with runner(request).locked() as site:
+        return views.unit_history(site, unit_id)
+
+
+@router.get("/where-used/{child_id}")
+def where_used(request: Request, child_id: str, uid: str = Depends(actor)):
+    """Every finished unit containing a component lot or sub-assembly."""
+    with runner(request).locked() as site:
+        return {"child_id": child_id, "units": list(site.collection.where_used(child_id))}
+
+
+@router.post("/defects/{defect_id}/close")
+def close_defect(request: Request, defect_id: str, body: CloseDefectBody,
+                 uid: str = Depends(actor)):
+    with runner(request).locked() as site:
+        return site.close_defect(uid, defect_id, status=body.status, note=body.note).to_dict()
+
+
+@router.get("/yield")
+def line_yield(request: Request, limit: int = 5000, by: str = "tool_id",
+               uid: str = Depends(actor)):
+    with runner(request).locked() as site:
+        return views.line_yield(site, limit, by)

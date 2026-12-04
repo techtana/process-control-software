@@ -16,7 +16,8 @@ STAFF = {"eng-1": ("process_engineer", "process_control_engineer", "equipment_en
          "approver-1": ("change_approver",),
          "technician-1": ("technician",),
          "quality-1": ("quality_engineer",),
-         "feed-1": ("facility_feed",)}
+         "feed-1": ("facility_feed",),
+         "line-1": ("line_feed",)}
 
 
 class Clock:

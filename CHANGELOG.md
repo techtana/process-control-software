@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased — Serialized units for consumer-device lines (2026-12-03)
+
+314 tests pass (302 before).
+
+### Added
+- `mfg_contracts` 0.6.0: `Unit`, `Assembly`, `TestResult`, `Defect`,
+  `UnitRun`; `Run.unit_ids`.
+- Collection: serialized units, component links, test results and defects,
+  with `unit_history`, `where_used`, `test_results`, `defects`.
+- Quality: `station_yields`, `rolled_throughput_yield`, `defects_per_unit`,
+  `defect_pareto`. SPC: `p_chart`, `u_chart`.
+- Runtime: `ingest_line`, `close_defect`, `line_yield`. Permissions
+  `feed_line`, `repair_units`; role `line_feed`.
+- Service: `POST /api/v1/line/records`, `GET /api/v1/units/{serial}`,
+  `GET /api/v1/where-used/{part}`, `POST /api/v1/defects/{id}/close`,
+  `GET /api/v1/yield`.
+- Plan: `docs/design/plans/2026-12-03-consumer-device-assembly.md`.
+
 ## Unreleased — Anomaly baseline refresh (2026-12-03)
 
 302 tests pass (300 before).

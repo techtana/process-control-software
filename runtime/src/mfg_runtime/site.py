@@ -411,6 +411,48 @@ class Site:
         self.access.check(actor, "release_hold", hold_id)
         return self.holds.release(hold_id, by=actor, note=note)
 
+    # ----- serialized units -----
+
+    def ingest_line(self, actor: str, records):
+        """Records sent by a line system or test station (an account with
+        ``feed_line``): units, runs, component links, test results, defects,
+        lots, measurements. Returns the collection report."""
+        from mfg_collection import ACCEPTED_TYPES
+        self.access.check(actor, "feed_line", "line")
+        records = list(records)
+        wrong = sorted({type(r).__name__ for r in records if not isinstance(r, ACCEPTED_TYPES)})
+        if wrong:
+            raise SiteError(f"the line feed does not take {wrong} records")
+        return self.collection.ingest(records)
+
+    def close_defect(self, actor: str, defect_id: str, *, status: str, note: str = ""):
+        """Record that a defect was repaired, scrapped or was a false call."""
+        from mfg_contracts import Defect, DefectStatus
+        self.access.check(actor, "repair_units", defect_id)
+        current = self._logs["collection"].latest(Defect, defect_id=defect_id)
+        if current is None:
+            raise SiteError(f"no defect {defect_id!r}")
+        if current.status is not DefectStatus.OPEN:
+            raise SiteError(f"defect {defect_id!r} is already {current.status.value}")
+        closed = dataclasses.replace(current, status=DefectStatus(status), closed_by=actor,
+                                     closed_at=max(self.clock(), current.found_at), note=note)
+        report = self.collection.ingest([closed])
+        if report.refused:
+            raise SiteError(report.refused[0][1])
+        return closed
+
+    def line_yield(self, *, limit: int = 5000, by: str = "tool_id") -> dict:
+        """Yield from the most recent test results: per station, rolled
+        throughput, and the defect Pareto."""
+        from mfg_quality import defect_pareto, rolled_throughput_yield, station_yields
+        from mfg_contracts import Defect
+        results = self.collection.test_results(limit=limit)
+        yields = station_yields(results, by=by)
+        defects = self._logs["collection"].current(Defect, newest_first=True, limit=limit)
+        return {"stations": yields, "rolled_throughput_yield":
+                rolled_throughput_yield(yields.values()) if yields else None,
+                "pareto": defect_pareto(defects), "results_used": len(results)}
+
     # ----- maintenance tickets -----
 
     def open_ticket(self, actor: str, *, title: str, asset_id: str, priority: int):
