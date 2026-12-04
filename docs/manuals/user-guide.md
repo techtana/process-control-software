@@ -1,7 +1,8 @@
-# User manual
+# User manual: the offline control toolkit
 
 This manual is for the engineer who analyses a run-to-run loop with the
-toolkit. Everything is done from Python; there is no screen or user interface.
+offline toolkit in `modules/control/`. For the site service's screens, see
+the [operator guide](operator-guide.md). Everything is done from Python; there is no screen or user interface.
 
 ## 1. Prepare your data
 

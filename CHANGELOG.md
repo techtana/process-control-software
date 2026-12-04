@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — Documentation refresh (2026-12-04)
+
+### Added
+- `docs/learn/how-production-system-works.md` (and its illustrated HTML
+  page): the parts, technologies, one station cycle end to end, where data
+  lives, contributor rules, where to start reading, acronyms.
+- `docs/knowledge/`: traceability and yield, statistical process control,
+  run-to-run control, fault detection, equipment interfaces, and a glossary.
+- `docs/manuals/operator-guide.md`: the site service's screens.
+- `docs/design/plans/2026-12-02-users-and-roles.md`; PR references in
+  `DECISIONS.md`.
+
+### Changed
+- `README.md` rewritten around the consumer-device target, with setup across
+  devices, assumptions, known issues and design decisions.
+- Known issue recorded: station test results are not yet charted by SPC.
+
 ## Unreleased — OPC UA station adapter (2026-12-04)
 
 ### Added

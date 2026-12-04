@@ -1,0 +1,207 @@
+<!doctype html>
+<!-- source: README.md — edit that file, then regenerate this one -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning pages</title>
+<style>
+/* Colours live only in these variables. Diagrams use them too, through the
+   classes below, so every drawing follows light and dark mode. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #1d2127;
+  --muted: #59626e;
+  --border: #d9dee5;
+  --surface: #f4f6f9;
+  --accent: #2563c9;
+  --code-bg: #eef1f5;
+  /* diagrams */
+  --d-fill: #ffffff;
+  --d-stroke: #59626e;
+  --d-text: #1d2127;
+  --d-sub: #4a525d;
+  --d-arrow: #59626e;
+  /* categories for boxes: a soft fill with a matching border */
+  --c1-fill: #e3edfd; --c1-stroke: #2563c9;
+  --c2-fill: #e2f3e8; --c2-stroke: #2b8552;
+  --c3-fill: #fcefd9; --c3-stroke: #b87309;
+  --c4-fill: #f1e7fa; --c4-stroke: #8447bd;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15181d;
+    --fg: #e4e7ec;
+    --muted: #9aa3ae;
+    --border: #2f363f;
+    --surface: #1c2027;
+    --accent: #7eaaf6;
+    --code-bg: #242a33;
+    --d-fill: #1c2027;
+    --d-stroke: #9aa3ae;
+    --d-text: #e4e7ec;
+    --d-sub: #b4bcc6;
+    --d-arrow: #9aa3ae;
+    --c1-fill: #1b2a45; --c1-stroke: #7eaaf6;
+    --c2-fill: #163222; --c2-stroke: #5cc08a;
+    --c3-fill: #3a2a0f; --c3-stroke: #e0a640;
+    --c4-fill: #2d2140; --c4-stroke: #b98ae6;
+  }
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 1.0625rem/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--accent); }
+code {
+  font: 0.9em ui-monospace, "Cascadia Code", Consolas, monospace;
+  background: var(--code-bg);
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+pre { background: var(--code-bg); padding: 0.8rem 1rem; border-radius: 6px; overflow-x: auto; }
+pre code { padding: 0; background: none; overflow-wrap: normal; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 1rem; top: 1rem; background: var(--bg); padding: 0.5rem; z-index: 1; }
+
+/* Layout: table of contents beside the text on wide screens, on top on phones. */
+.layout {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 3rem;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+nav.toc {
+  position: sticky;
+  top: 1.5rem;
+  align-self: start;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+nav.toc h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 0.6rem; }
+nav.toc ol { list-style: none; padding: 0; margin: 0; }
+nav.toc li { margin: 0.35rem 0; }
+nav.toc a { color: var(--muted); text-decoration: none; display: block; padding-left: 0.6rem; border-left: 2px solid transparent; }
+nav.toc a:hover { color: var(--fg); }
+nav.toc a[aria-current] { color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
+main { max-width: 75ch; min-width: 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding-top: 1rem; }
+  nav.toc { position: static; max-height: none; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }
+}
+
+header.page-head { border-bottom: 1px solid var(--border); margin-bottom: 2rem; }
+.eyebrow { color: var(--muted); font-size: 0.9rem; margin: 0; }
+h1 { font-size: 2.1rem; line-height: 1.2; margin: 0.3rem 0 0.8rem; }
+.lede { font-size: 1.15rem; }
+.checked { color: var(--muted); font-size: 0.9rem; }
+h2 { font-size: 1.5rem; line-height: 1.25; margin: 3rem 0 0.8rem; scroll-margin-top: 1rem; }
+h3 { font-size: 1.15rem; margin: 2rem 0 0.5rem; }
+section { scroll-margin-top: 1rem; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; display: block; overflow-x: auto; }
+th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--border); }
+th { background: var(--surface); }
+.note { background: var(--surface); border-left: 3px solid var(--accent); padding: 0.7rem 1rem; border-radius: 0 6px 6px 0; }
+
+/* Figures: a wide diagram scrolls inside its own frame on a phone; the page never scrolls sideways. */
+figure { margin: 2rem 0; }
+figure .diagram { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 0.5rem; }
+figure svg { display: block; width: 100%; min-width: 34rem; height: auto; }
+figcaption { color: var(--muted); font-size: 0.95rem; margin-top: 0.6rem; }
+ul.legend { list-style: none; padding: 0; margin: 0.6rem 0 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: 0.9rem; color: var(--muted); }
+ul.legend .swatch { display: inline-block; width: 0.9em; height: 0.9em; border-radius: 3px; border: 1.5px solid; vertical-align: -0.1em; margin-right: 0.4em; }
+
+/* Diagram parts. Use these classes; never hard-code colours in the SVG. */
+svg.d text { fill: var(--d-text); font: 14px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+svg.d .name { font-weight: 600; }
+svg.d .sub { fill: var(--d-sub); font-size: 12.5px; }
+svg.d .box { fill: var(--d-fill); stroke: var(--d-stroke); stroke-width: 1.5; }
+svg.d .group { fill: none; stroke: var(--d-stroke); stroke-width: 1; stroke-dasharray: 5 4; }
+svg.d .c1 { fill: var(--c1-fill); stroke: var(--c1-stroke); }
+svg.d .c2 { fill: var(--c2-fill); stroke: var(--c2-stroke); }
+svg.d .c3 { fill: var(--c3-fill); stroke: var(--c3-stroke); }
+svg.d .c4 { fill: var(--c4-fill); stroke: var(--c4-stroke); }
+svg.d .arrow { fill: none; stroke: var(--d-arrow); stroke-width: 1.5; }
+svg.d .head { fill: var(--d-arrow); }
+/* Arrow labels get a halo in the page colour, so a line behind them never strikes through the text. */
+svg.d .label { font-size: 12.5px; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; }
+svg.d .step { fill: var(--accent); }
+svg.d .step-num { fill: var(--bg); font-size: 12px; font-weight: 700; }
+.swatch.c1 { background: var(--c1-fill); border-color: var(--c1-stroke); }
+.swatch.c2 { background: var(--c2-fill); border-color: var(--c2-stroke); }
+.swatch.c3 { background: var(--c3-fill); border-color: var(--c3-stroke); }
+.swatch.c4 { background: var(--c4-fill); border-color: var(--c4-stroke); }
+
+dl.glossary dt { font-weight: 600; margin-top: 1rem; scroll-margin-top: 1rem; }
+dl.glossary dd { margin: 0.2rem 0 0 0; }
+footer { margin-top: 4rem; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+
+@media print {
+  nav.toc, .skip { display: none; }
+  .layout { display: block; max-width: none; }
+  figure .diagram { overflow: visible; }
+  figure svg { min-width: 0; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<div class="layout">
+
+<nav class="toc" aria-label="Contents">
+  <h2>On this page</h2>
+  <ol>
+    <li><a href="#content">Learning pages</a></li>
+  </ol>
+</nav>
+
+<main id="content">
+<header class="page-head">
+  <p class="eyebrow">The production system · learning guide</p>
+  <h1>Learning pages</h1>
+  <p class="lede">Read in this order.</p>
+</header>
+
+<ol>
+  <li>How the production system works: <a href="how-production-system-works.md">Markdown</a> · <a href="how-production-system-works.html">illustrated page</a> (open in a browser from a clone). The parts, what they are built on, one station cycle from end to end, where data lives, and where to start reading.</li>
+</ol>
+
+<p>Then the <a href="../knowledge/README.md">knowledge base</a> for the domain itself.</p>
+</main>
+</div>
+
+<script>
+/* Optional: highlight the section in view in the table of contents.
+   The page reads the same without it. */
+(() => {
+  const links = new Map();
+  document.querySelectorAll('nav.toc a[href^="#"]').forEach(a => links.set(a.getAttribute('href').slice(1), a));
+  if (!('IntersectionObserver' in window) || links.size === 0) return;
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      links.forEach(a => a.removeAttribute('aria-current'));
+      const link = links.get(entry.target.id);
+      if (link) link.setAttribute('aria-current', 'true');
+    });
+  }, { rootMargin: '0px 0px -75% 0px' });
+  links.forEach((_, id) => {
+    const target = document.getElementById(id);
+    if (target) observer.observe(target);
+  });
+})();
+</script>
+</body>
+</html>

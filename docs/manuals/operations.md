@@ -5,6 +5,8 @@ people in through your identity provider, and covers backups, upgrades and
 health checks. For installing the libraries for development, see the
 [installation manual](installation.md).
 
+For using the screens day to day, see the [operator guide](operator-guide.md).
+
 ## What you need
 
 - A server inside the plant network with Docker and Docker Compose.
