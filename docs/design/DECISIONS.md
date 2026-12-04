@@ -9,6 +9,17 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-03: control toolkit known issues
+
+- **Identification leaves out rows with missing inputs** and records how
+  many, rather than imputing values. Rejected: imputation, which would invent
+  knob settings the process never saw.
+- **A baseline uncertainty is one systematic draw per sample** for a
+  time-varying `u0`, the same as for a fixed one.
+- **Still open:** the gain-mismatch bias under feedback, the planner's weak
+  use of the gap when called directly, and the unit-dependent tuning verdict.
+  Each needs its own investigation.
+
 ## 2026-12-03: operations workflows in the service
 
 - **Tickets, the facility feed and quality are reachable from the service**,

@@ -46,14 +46,15 @@ def analyze_alias_structure(design: np.ndarray, names: List[str],
         if len(group) > 1:
             chains.append([keys[g] for g in group])
     aliased = sorted({t for ch in chains for t in ch})
+    # Two terms aliased with each other come from a defining word as long as
+    # the sum of their orders: main + two-factor = III, two-factor + two-factor
+    # = IV. Only main effects and two-factor interactions are built, so a
+    # design with no aliasing among them is resolution V or higher.
     resolution = None
     for ch in chains:
-        if any("*" not in t for t in ch):
-            for t in ch:
-                order = t.count("*") + 1
-                if order >= 2:
-                    res = order + 1
-                    resolution = res if resolution is None else min(resolution, res)
+        orders = sorted(t.count("*") + 1 for t in ch)
+        res = orders[0] + orders[1]
+        resolution = res if resolution is None else min(resolution, res)
     return AliasReport(resolution=resolution, alias_chains=chains, aliased_terms=aliased)
 
 
@@ -75,7 +76,8 @@ def assess_doe(design: np.ndarray, factor_names: List[str], age_days: float,
     diagnostics: Dict = {"alias": alias.to_dict(), "age_days": age_days}
     provenance.assume("DOE factor levels span operating range", True,
                       "assumed; verify against process limits")
-    res_detail = ("no aliasing detected (full resolution)" if alias.resolution is None
+    res_detail = ("no aliasing among main effects and two-factor interactions "
+                  "(resolution V or higher)" if alias.resolution is None
                   else f"resolution {alias.resolution}, {len(alias.aliased_terms)} aliased terms")
     provenance.assume("DOE alias/resolution known", True, res_detail, alias.to_dict())
 
