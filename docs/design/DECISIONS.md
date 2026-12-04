@@ -9,6 +9,24 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-03: operations workflows in the service
+
+- **Tickets, the facility feed and quality are reachable from the service**,
+  each behind its own permission (`open_ticket`, `work_tickets`,
+  `feed_facility`, `receive_material`, `inspect_material`, `release_lot`,
+  `record_complaint`). Before this the modules existed but nobody could use
+  them through the service.
+- **A sensor feed is a system account** with the `facility_feed` role, not an
+  unauthenticated endpoint. (This replaces the 2026-12-02 decision that
+  readings need no account.)
+- **Lot release defaults to the specification limits of approved SPC
+  charts,** so the specs that decide a release are themselves under change
+  control. Without such charts the release is refused unless specs are given.
+- **Quality records live in a new `quality` log** (material lots,
+  certificates, our measurements of material, dispositions, complaints).
+- **Genealogy reads only the records it needs** (by lookups), not the whole
+  site.
+
 ## 2026-12-03: SQLite storage
 
 - **One SQLite database per site** (owner's choice), holding every module's

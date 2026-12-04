@@ -11,8 +11,11 @@ sign-on, a JSON API and an operator screen around the site runtime.
   (authorization code flow with PKCE). The provider proves who someone is;
   what they may do comes only from their suite account and its approved
   roles. The service never sees a password.
-- **Accepts API clients** (an MES, scripts) with bearer access tokens from the
-  same provider, if `auth.api_audience` is set.
+- **Accepts API clients** (an MES, scripts, a facility sensor feed) with
+  bearer access tokens from the same provider, if `auth.api_audience` is set.
+- **Quality and maintenance API**: tickets, the facility feed, material
+  receipt and inspection, lot release, lot trace, complaints, supplier
+  scores, under `/api/v1/tickets`, `/api/v1/facility` and `/api/v1/quality`.
 - **Owns the site.** One `Site` per process, behind one lock: requests and the
   automatic loop take turns. The site folder is locked against a second
   process.
@@ -24,7 +27,9 @@ sign-on, a JSON API and an operator screen around the site runtime.
   signed in); `/healthz` for monitoring, without sign-in.
 - **Operator screen**: overview (holds, alarms, tickets, pending changes,
   refreshed every 10 s), changes (propose, approve, reject), recipes
-  (release, roll back), tools (controller, SPC chart, anomaly model, runs) and
+  (release, roll back), tickets (open, start, close), quality (lot trace and
+  release decision, complaints with a first-pass investigation, supplier
+  scorecard), tools (controller, SPC chart, anomaly model, runs) and
   accounts. Buttons appear only for people allowed to use them; the runtime
   checks every action anyway. Engineering set-up (drafting recipes, limits,
   anomaly fits, controllers) is done through the API.

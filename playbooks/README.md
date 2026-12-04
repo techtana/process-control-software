@@ -42,15 +42,16 @@ the refusal (**enforced**). The default role names and permissions are in
 
 | Role (account role name) | May |
 |---|---|
-| Process engineer (`process_engineer`) | Draft recipes; propose and apply recipe, adjustment-limit and control-limit changes; propose procedures; release holds |
-| Equipment engineer (`equipment_engineer`) | Propose and apply anomaly-model fits; propose procedures; release holds |
-| Technician (`technician`) | Release holds |
+| Process engineer (`process_engineer`) | Draft recipes; propose and apply recipe, adjustment-limit and control-limit changes; propose procedures; release holds; open tickets |
+| Equipment engineer (`equipment_engineer`) | Propose and apply anomaly-model fits; propose procedures; release holds; open and work tickets |
+| Technician (`technician`) | Release holds; open and work tickets |
 | Process control engineer (`process_control_engineer`) | Propose and apply standing approvals and adjustment limits; attach controllers |
 | Change approver (`change_approver`) | Approve or reject recipe, limit, model, standing-approval and procedure changes |
-| Facility engineer (`facility_engineer`) | Propose procedures |
-| Quality engineer (`quality_engineer`) | Propose procedures |
-| Operations lead (`operations_lead`) | Approve and apply procedure changes; release holds |
+| Facility engineer (`facility_engineer`) | Propose procedures; open and work tickets |
+| Quality engineer (`quality_engineer`) | Receive and inspect material; decide lot release; record complaints; open tickets; propose procedures |
+| Operations lead (`operations_lead`) | Approve and apply procedure changes; release holds; open and work tickets |
 | Administrator (`admin`) | Propose, approve and apply account changes only |
+| Facility feed (`facility_feed`) | Send facility sensor readings. For a system account, not a person |
 
 ### Account changes
 

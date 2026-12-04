@@ -10,7 +10,9 @@ Permissions are strings:
     propose:<target_kind>   raise a change request of that kind
     approve:<target_kind>   approve or reject one
     apply:<target_kind>     carry an approved one out, or roll it back
-    draft_recipe, release_hold, attach_controller
+    draft_recipe, release_hold, attach_controller,
+    open_ticket, work_tickets, feed_facility,
+    receive_material, inspect_material, release_lot, record_complaint
 
 ``target_kind`` is the change request's kind: ``recipe``,
 ``adjustment_limits``, ``control_limits``, ``fdc_model``,
@@ -44,14 +46,15 @@ def _perms(*items: str) -> frozenset[str]:
 #: The default roles, from the roles table in playbooks/README.md.
 DEFAULT_ROLES: Mapping[str, frozenset[str]] = {
     "process_engineer": _perms(
-        "draft_recipe", "release_hold",
+        "draft_recipe", "release_hold", "open_ticket",
         "propose:recipe", "apply:recipe",
         "propose:adjustment_limits", "apply:adjustment_limits",
         "propose:control_limits", "apply:control_limits",
         "propose:procedure"),
     "equipment_engineer": _perms(
-        "release_hold", "propose:fdc_model", "apply:fdc_model", "propose:procedure"),
-    "technician": _perms("release_hold"),
+        "release_hold", "open_ticket", "work_tickets",
+        "propose:fdc_model", "apply:fdc_model", "propose:procedure"),
+    "technician": _perms("release_hold", "open_ticket", "work_tickets"),
     "process_control_engineer": _perms(
         "attach_controller",
         "propose:standing_approval", "apply:standing_approval",
@@ -59,10 +62,15 @@ DEFAULT_ROLES: Mapping[str, frozenset[str]] = {
     "change_approver": _perms(
         "approve:recipe", "approve:adjustment_limits", "approve:control_limits",
         "approve:fdc_model", "approve:standing_approval", "approve:procedure"),
-    "facility_engineer": _perms("propose:procedure"),
-    "quality_engineer": _perms("propose:procedure"),
-    "operations_lead": _perms("release_hold", "approve:procedure", "apply:procedure"),
+    "facility_engineer": _perms("open_ticket", "work_tickets", "propose:procedure"),
+    "quality_engineer": _perms(
+        "receive_material", "inspect_material", "release_lot", "record_complaint",
+        "open_ticket", "propose:procedure"),
+    "operations_lead": _perms("release_hold", "open_ticket", "work_tickets",
+                              "approve:procedure", "apply:procedure"),
     "admin": _perms("propose:user_access", "approve:user_access", "apply:user_access"),
+    # Accounts for systems that send data (not people): a facility sensor feed.
+    "facility_feed": _perms("feed_facility"),
 }
 
 

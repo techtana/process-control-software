@@ -19,6 +19,10 @@ more severe repeat raises the priority (**enforced**).
 
 ## Steps
 
+Tickets are worked on the service's **Tickets** page (or the API):
+anyone with `work_tickets` can start one (it is assigned to them) and close it
+with a resolution; anyone with `open_ticket` can open one by hand.
+
 1. **Triage** (operations lead, each shift): every priority 1 and 2 ticket has
    an assignee. Start it (`TicketQueue.start`).
 2. **Work.** Record findings on the ticket.

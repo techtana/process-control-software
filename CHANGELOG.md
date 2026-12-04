@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased — Operations workflows (2026-12-03)
+
+296 tests pass (290 before).
+
+### Added
+- Runtime: `open_ticket`, `start_ticket`, `close_ticket`; `receive_material`,
+  `inspect_material`, `release_lot`, `dispositions`, `material_lot`,
+  `lot_trace`, `record_complaint`, `complaints`, `investigate_complaint`,
+  `supplier_scores`; a `quality` log.
+- Service API: `/api/v1/tickets`, `/api/v1/facility/readings`,
+  `/api/v1/quality/...`; **Tickets** and **Quality** screens.
+- Permissions: `open_ticket`, `work_tickets`, `feed_facility`,
+  `receive_material`, `inspect_material`, `release_lot`, `record_complaint`;
+  role `facility_feed`.
+
+### Changed (breaking for runtime callers)
+- `Site.ingest_facility(actor, readings)` now needs an account with
+  `feed_facility`.
+
 ## Unreleased — SQLite storage (2026-12-03)
 
 290 tests pass (270 before).

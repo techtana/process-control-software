@@ -30,7 +30,9 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from mfg_access import AccessError
 from mfg_change import ChangeError
+from mfg_collection import CollectionError
 from mfg_contracts import ContractError
+from mfg_facility import FacilityError
 from mfg_fdc import FdcError
 from mfg_maintenance import TicketError
 from mfg_recipe import RecipeError
@@ -46,7 +48,7 @@ log = logging.getLogger("mfg_service")
 HERE = Path(__file__).parent
 
 RULE_ERRORS = (SiteError, RecipeError, ChangeError, SpcError, HoldError, FdcError, TicketError,
-               ContractError, OnlineControlError)
+               ContractError, OnlineControlError, CollectionError, FacilityError)
 
 
 class NotSignedIn(Exception):
@@ -246,8 +248,10 @@ def create_app(config: ServiceConfig, runner: Runner, *,
             request, name, {"config": config, "me": None, **ctx}, status_code=status)
 
     from .api import router as api_router
+    from .api_ops import router as ops_router
     from .web import router as web_router
     app.include_router(api_router)
+    app.include_router(ops_router)
     app.include_router(web_router)
     return app
 

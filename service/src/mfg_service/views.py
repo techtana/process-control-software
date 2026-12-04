@@ -138,3 +138,35 @@ def chart_svg(points, center: float, sigma: float, lsl=None, usl=None,
                          f'cy="{y(v):.1f}" r="{3 if out else 2}"/>')
     parts.append("</svg>")
     return "".join(parts)
+
+
+# ----- tickets and quality -----
+
+def supplier_scores(site: Site) -> list[dict]:
+    return [{"supplier_id": s.supplier_id, "lots": s.lots, "accepted": s.accepted,
+             "held": s.held, "rejected": s.rejected, "acceptance_rate": s.acceptance_rate,
+             "coa_bias": dict(s.coa_bias), "coa_pairs": dict(s.coa_pairs)}
+            for s in sorted(site.supplier_scores().values(), key=lambda s: s.supplier_id)]
+
+
+def lot_trace(trace) -> dict:
+    return {"lot_id": trace.lot_id,
+            "runs": [r.to_dict() for r in trace.runs],
+            "recipe_versions": sorted(trace.recipe_versions), "tools": sorted(trace.tools),
+            "adjustments": [a.adjustment_id for a in trace.adjustments],
+            "changes": [c.change_id for c in trace.changes],
+            "alarms": [a.to_dict() for a in trace.alarms],
+            "material_lots": sorted(trace.material_lots), "suppliers": sorted(trace.suppliers)}
+
+
+def lot(site: Site, lot_id: str) -> dict:
+    return {"trace": lot_trace(site.lot_trace(lot_id)),
+            "dispositions": [d.to_dict() for d in site.dispositions(lot_id)]}
+
+
+def investigation(site: Site, complaint_id: str) -> dict:
+    rep = site.investigate_complaint(complaint_id)
+    return {"complaint": rep.complaint.to_dict(), "missing_lots": rep.missing_lots,
+            "shared": {k: [[v, n] for v, n in vals] for k, vals in rep.shared.items()},
+            "containment": {k: list(v) for k, v in rep.containment.items()},
+            "lots": {k: lot_trace(t) for k, t in rep.traces.items()}}

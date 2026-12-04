@@ -21,10 +21,13 @@ quality is managed before they reach the line.
 
 ## Every received lot
 
-1. Record the `MaterialLot` and the supplier's `CertificateValue`s.
+1. Record the lot and the supplier's certificate values
+   (`POST /api/v1/quality/material-lots`).
 2. Measure what the spec requires. Sample size for attribute checks:
    `zero_acceptance_sample_size(defect_rate, confidence)`.
-3. `inspect_material(...)` gives accept, hold or reject with reasons.
+3. Send our measurements with the specification
+   (`POST /api/v1/quality/material-lots/{id}/inspect`); the decision (accept,
+   hold or reject, with reasons) is recorded.
    - Reject: return to the supplier, raise a supplier corrective action.
    - Hold: resolve (re-measure, ask the supplier) before use.
 4. Runs record which material lot they used (`MaterialUse`), so any product
