@@ -15,6 +15,12 @@ the estimator tracks as a random walk. Because the model is written against
 the recipe in force, results from runs on an earlier recipe version are still
 usable: :meth:`OnlineController.rebase` moves the estimate to a new version.
 
+An output is either a measurement parameter (the mean of a ``Measurement``'s
+sites) or, for a station, a test name: the run's value is then the mean of its
+units' first-attempt test values. ``ControllerConfig.output_sources`` says
+which; the caller turns records into values and calls
+:meth:`OnlineController.observe_values`.
+
 The controller never asks for more than it is allowed: each setpoint stays
 within the approved adjustment limits around the recipe and within the
 tool's range. Recipe management checks the same limits again.
@@ -32,6 +38,10 @@ from mfg_contracts import AdjustmentLimits, Measurement, ParameterKind, RecipeVe
 from ..controller import KalmanMHE, MPCController
 
 
+#: Where a controlled output's value comes from.
+OUTPUT_SOURCES = ("measurement", "test_value")
+
+
 class OnlineControlError(ValueError):
     """The controller cannot act as asked."""
 
@@ -42,6 +52,8 @@ class ControllerConfig:
 
     ``gain[output][setpoint]`` is M; missing entries are zero.
     ``ff_gain[output][incoming_parameter]`` is F.
+    ``output_sources[output]`` is ``"measurement"`` (the default) or
+    ``"test_value"`` (a station test of that name, first attempts only).
     """
 
     targets: Mapping[str, float]
@@ -53,6 +65,7 @@ class ControllerConfig:
     mpc_R: float = 0.01
     move_limit: float | None = None  # largest change of any setpoint between runs
     horizon: int = 1
+    output_sources: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -74,6 +87,12 @@ class OnlineController:
         unknown = sorted(set(config.gain) - set(self.outputs))
         if unknown:
             raise OnlineControlError(f"gain names outputs without a target: {unknown}")
+        unknown = sorted(set(config.output_sources) - set(self.outputs))
+        if unknown:
+            raise OnlineControlError(f"output_sources names outputs without a target: {unknown}")
+        bad = sorted(o for o, s in config.output_sources.items() if s not in OUTPUT_SOURCES)
+        if bad:
+            raise OnlineControlError(f"output_sources for {bad} must be one of {OUTPUT_SOURCES}")
         self.M = np.array([[float(config.gain.get(o, {}).get(s, 0.0)) for s in self.setpoints]
                            for o in self.outputs])
         if not np.any(self.M):
@@ -90,6 +109,13 @@ class OnlineController:
         self.last: Recommendation | None = None       # the most recent recommendation
         self._offsets = np.zeros(len(self.setpoints))
         self._set_recipe(recipe, limits)
+
+    def source(self, output: str) -> str:
+        """Where an output's value comes from: ``measurement`` or ``test_value``."""
+        return self.config.output_sources.get(output, "measurement")
+
+    def outputs_from(self, source: str) -> tuple[str, ...]:
+        return tuple(o for o in self.outputs if self.source(o) == source)
 
     # ----- recipe in force -----
 
@@ -139,26 +165,42 @@ class OnlineController:
 
     def observe(self, run: Run, measurements: Sequence[Measurement],
                 incoming: Mapping[str, float] | None = None) -> bool:
-        """Update the estimate from one run's results. Returns False if skipped.
+        """Update the estimate from one run's measurements. Returns False if skipped.
 
-        A run is skipped (and listed in ``skipped``) when it is for another
-        tool or recipe, misses a controlled output, or, with feedforward,
-        misses an incoming measurement.
+        Only for outputs that are measurements; see :meth:`observe_values`.
+        """
+        return self.observe_values(
+            run, {m.parameter: m.mean for m in measurements if m.run_id == run.run_id},
+            incoming)
+
+    def observe_values(self, run: Run, values: Mapping[str, float],
+                       incoming: Mapping[str, float] | None = None) -> bool:
+        """Update the estimate from one run's output values. Returns False if skipped.
+
+        ``values`` maps each controlled output to the run's value, however it
+        was obtained (a measurement's mean, or the mean first-attempt test
+        value of the run's units). A run is skipped (and listed in
+        ``skipped``) when it is for another tool or recipe, misses a
+        controlled output or a setpoint it used, or, with feedforward, misses
+        an incoming measurement.
         """
         if run.tool_id != self.tool.tool_id or run.recipe_id != self.recipe.recipe_id:
             self.skipped.append((run.run_id, "another tool or recipe"))
             return False
-        by_param = {m.parameter: m.mean for m in measurements if m.run_id == run.run_id}
-        missing = [o for o in self.outputs if o not in by_param]
+        missing = [o for o in self.outputs if values.get(o) is None]
         if missing:
             self.skipped.append((run.run_id, f"missing outputs {missing}"))
+            return False
+        unused = [s for s in self.setpoints if s not in run.setpoints_used]
+        if unused:
+            self.skipped.append((run.run_id, f"missing setpoints used {unused}"))
             return False
         x = self._incoming_vector(incoming)
         if x is None:
             self.skipped.append((run.run_id, "missing incoming measurements"))
             return False
         u = np.array([run.setpoints_used[s] for s in self.setpoints])
-        y = np.array([by_param[o] for o in self.outputs])
+        y = np.array([float(values[o]) for o in self.outputs])
         innov = self.estimator.innovation(y, self.M @ (u - self.r), self.F @ x)
         self.estimator.update(innov)
         self.observed += 1

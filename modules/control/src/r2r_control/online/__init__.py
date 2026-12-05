@@ -6,7 +6,8 @@ package, so the offline toolkit still works without them.
 """
 
 from .bridge import event_table_from_records
-from .controller import ControllerConfig, OnlineControlError, OnlineController, Recommendation
+from .controller import (OUTPUT_SOURCES, ControllerConfig, OnlineControlError,
+                         OnlineController, Recommendation)
 
-__all__ = ["ControllerConfig", "OnlineControlError", "OnlineController", "Recommendation",
-           "event_table_from_records"]
+__all__ = ["OUTPUT_SOURCES", "ControllerConfig", "OnlineControlError", "OnlineController",
+           "Recommendation", "event_table_from_records"]

@@ -146,7 +146,8 @@ from the station to the operator's screen.
    `modules/collection/src/mfg_collection/collector.py`).
 5. The runtime's `Site._on_record` hears every stored record. Measurements go
    to SPC (`SpcMonitor.observe`) and to any controller; station test
-   results go to SPC (`SpcMonitor.observe_test`); traces go to anomaly
+   results go to SPC (`SpcMonitor.observe_test`) and to any controller that
+   learns from them (`Site._feed_controller`); traces go to anomaly
    detection. An alarm goes to `Site._react`, which holds the station
    (`HoldBoard.place`) and opens or escalates a ticket
    (`TicketQueue.from_alarm`).

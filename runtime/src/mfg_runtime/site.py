@@ -11,9 +11,11 @@ It does four things the modules cannot do alone:
    change request built by hand, or a name typed in, cannot get past this.
 2. **The loop is closed.** Records from equipment go to collection; collection
    pushes them to SPC (measurements and station test results), anomaly
-   detection and the controllers; controller
+   detection and the controllers (which learn from measurements or from
+   station test values, as each output is set up); controller
    recommendations go back through change management and recipe management
-   to the equipment.
+   to the equipment. A station that runs by itself gets a new adjustment
+   after each run its controller has learned from.
 3. **Alarms are routed.** A critical SPC or anomaly alarm puts the tool on
    hold. Anomaly and facility warnings and critical alarms open (or escalate)
    a maintenance ticket. Information alarms are only recorded.
@@ -75,6 +77,7 @@ LOG_NAMES = ("access", "changes", "recipes", "collection", "spc", "alarms", "hol
              "tickets", "controllers", "quality")
 #: Runs replayed into a controller when it is attached or re-attached.
 CONTROLLER_REPLAY_RUNS = 500
+_WAITING = object()          # a run's test results have not all arrived yet
 #: Warn when this share of recent anomaly-scored runs could not be judged.
 FDC_UNJUDGED_WARN = 0.25
 
@@ -150,6 +153,7 @@ class Site:
             raise SiteError(f"equipment for tools not in the master data: {unknown}")
         self.controllers: dict[tuple[str, str], OnlineController] = {}
         self._observed: set[str] = set()
+        self._adjusted_after: dict[tuple[str, str], tuple[int, int]] = {}
         self._baseline_warned: set[tuple[str, str]] = set()
         self.equipment_down: dict[str, str] = {}       # tool -> last connection error
         self.events: list[str] = []                 # plain-language log of automatic actions
@@ -655,6 +659,7 @@ class Site:
             raise ToolOnHold(f"tool {tool_id!r} is on hold: "
                              + "; ".join(h.reason for h in self.holds.active(tool_id)))
         if getattr(eq, "autonomous", False):
+            self._adjust_station(tool_id, recipe_id)
             dispatch = self.recipes.dispatch(tool_id, recipe_id)
             eq.process(dispatch)
             return dispatch
@@ -748,6 +753,25 @@ class Site:
             return
         self.changes.mark_applied(change.change_id)
 
+    def _adjust_station(self, tool_id: str, recipe_id: str) -> None:
+        """Adjust a station that runs by itself, once per new run learned from.
+
+        Such a station is dispatched on a timer, not per lot, so adjusting on
+        every dispatch would file a change each time with nothing new learned.
+        Until its controller has learned from a run, the recipe runs as
+        released. A station has no incoming lot, so there is no feedforward.
+        """
+        ctrl = self.controllers.get((tool_id, recipe_id))
+        if ctrl is None or ctrl.observed == 0:
+            return
+        mark = (id(ctrl), ctrl.observed)
+        if self._adjusted_after.get((tool_id, recipe_id)) == mark:
+            return
+        if not self.changes.standing_approval(ADJUSTMENT_KIND, CONTROL_SOURCE):
+            return
+        self._adjust(tool_id, ctrl, ctrl.recommend().offsets)
+        self._adjusted_after[(tool_id, recipe_id)] = mark
+
     def _rebase(self, recipe_id: str) -> None:
         recipe, limits = self.recipes.released(recipe_id), self.recipes.limits(recipe_id)
         if recipe is None or limits is None:
@@ -773,15 +797,45 @@ class Site:
             self.events.append(f"{ticket.ticket_id} for {tool} (priority {ticket.priority})")
 
     def _feed_controller(self, ctrl: OnlineController, run_id: str) -> None:
+        """Give a controller one run's outputs, once all of them have arrived."""
         if run_id in self._observed:
             return
         run = self.collection.run(run_id)
-        meas = self.collection.measurements(run_id=run_id)
-        if not set(ctrl.outputs) <= {m.parameter for m in meas}:
-            return                                   # wait for the rest of the results
+        values: dict[str, float | None] = {}
+        wanted = ctrl.outputs_from("measurement")
+        if wanted:
+            meas = {m.parameter: m.mean for m in self.collection.measurements(run_id=run_id)}
+            if not set(wanted) <= set(meas):
+                return                               # wait for the rest of the results
+            values.update((o, meas[o]) for o in wanted)
+        for o in ctrl.outputs_from("test_value"):
+            found = self._run_test_value(run, o)
+            if found is _WAITING:
+                return
+            values[o] = found
         incoming = {m.parameter: m.mean for m in self.collection.incoming(run.lot_id)}
-        if ctrl.observe(run, meas, incoming):
+        if ctrl.observe_values(run, values, incoming):
             self._observed.add(run_id)
+
+    def _run_test_value(self, run: Run, test_name: str):
+        """Mean first-attempt value of one test over a run's units.
+
+        ``_WAITING`` until every unit the run names has a first-attempt
+        result for the test; None if none of them has a value (or the run
+        names no units), so the controller skips the run.
+        """
+        if not run.unit_ids:
+            return None
+        values = []
+        for unit_id in run.unit_ids:
+            firsts = [r for r in self.collection.test_results(unit_id=unit_id,
+                                                              test_name=test_name)
+                      if r.run_id == run.run_id and r.attempt == 1]
+            if not firsts:
+                return _WAITING
+            if firsts[-1].value is not None:
+                values.append(firsts[-1].value)
+        return sum(values) / len(values) if values else None
 
     def _on_record(self, record: Record) -> None:
         if isinstance(record, Measurement):
@@ -796,6 +850,10 @@ class Site:
             run = self.collection.run(record.run_id) if record.run_id else None
             for alarm in self.spc.observe_test(record, run):
                 self._react(alarm)
+            if run is not None and record.attempt == 1:
+                ctrl = self.controllers.get((run.tool_id, run.recipe_id))
+                if ctrl is not None and record.test_name in ctrl.outputs_from("test_value"):
+                    self._feed_controller(ctrl, run.run_id)
         elif isinstance(record, TraceRef):
             eq = self.equipment.get(record.tool_id)
             if eq is None:

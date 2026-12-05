@@ -10,6 +10,7 @@
 {% for c in t.controllers %}
 <div class="card">
   <p><b>{{ c.recipe_id }}</b> v{{ c.recipe_version }} · {{ c.observed_runs }} runs learned from{% if c.skipped_runs %}, {{ c.skipped_runs }} skipped{% endif %}</p>
+  <p>Learns from: {% for o, s in c.outputs.items() %}<code>{{ o }}</code> ({{ 'station test value' if s == 'test_value' else 'measurement' }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
   <p>Last offsets: {% if c.last_offsets %}{% for k, x in c.last_offsets.items() %}<code>{{ k }} {{ '%+.3g'|format(x) }}</code> {% endfor %}{% else %}none yet{% endif %}</p>
   {% if c.at_limit %}<p class="warn">At an approved limit: {{ c.at_limit|join(', ') }}. Consider a new recipe version.</p>{% endif %}
 </div>

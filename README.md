@@ -70,7 +70,7 @@ You need Python 3.11 or newer and Git.
    pip install -r requirements-dev.txt
    ```
 
-3. Run every test. All 338 should pass, in about a minute and a half:
+3. Run every test. All 344 should pass, in about a minute and a half:
 
    ```bash
    pytest
@@ -94,7 +94,7 @@ You need Python 3.11 or newer and Git.
 | [`modules/recipe/`](modules/recipe/README.md) | `mfg_recipe` | Recipe versions, release, rollback, adjustments |
 | [`modules/collection/`](modules/collection/README.md) | `mfg_collection` | Runs, units, tests, defects, genealogy |
 | [`modules/traces/`](modules/traces/README.md) | `mfg_traces` | Storage for sensor traces |
-| [`modules/control/`](modules/control/README.md) | `r2r_control` 0.3.0 | Run-to-run control: offline toolkit and online controller |
+| [`modules/control/`](modules/control/README.md) | `r2r_control` 0.4.0 | Run-to-run control: offline toolkit and online controller |
 | [`modules/spc/`](modules/spc/README.md) | `mfg_spc` | Control charts, run rules, p- and u-charts |
 | [`modules/fdc/`](modules/fdc/README.md) | `mfg_fdc` | Anomaly detection on sensor traces |
 | [`modules/facility/`](modules/facility/README.md) | `mfg_facility` | Facility monitoring (not a safety system) |
@@ -145,9 +145,8 @@ Unversioned packages are at 0.1.0.
 There are no open issues in this repository's GitHub issues. Known open
 problems are recorded in the docs:
 
-- The online controller still learns only from `Measurement` records, so it
-  cannot yet adjust a station from its own test values. Control charts do
-  watch station results (since 2026-12-04).
+- A station controller only learns from cycles the adapter read: cycles
+  missed between polls (next item) are not learned from.
 - Only the latest station cycle can be read; cycles finished between polls
   are counted as missed, not recovered
   ([adapter README](adapters/opcua/README.md#limits)).
@@ -169,6 +168,7 @@ problems are recorded in the docs:
    provider.
 4. ~~Chart station results~~: done 2026-12-04 (PR #13). Test values and
    fail shares per window are charted; a fail-share spike holds the station.
+   ~~Control a station from its test values~~: done 2026-12-04 (PR #14).
 5. A simulated assembly line, closed-loop paste printing if relevant, and
    screens for serial lookup and yield (steps 4 to 6 of the
    [consumer-device plan](docs/design/plans/2026-12-03-consumer-device-assembly.md)).
@@ -180,6 +180,9 @@ problems are recorded in the docs:
 The most important ones, newest first. The full log is
 [DECISIONS.md](docs/design/DECISIONS.md).
 
+- 2026-12-04: a controller may learn from station test values (mean first
+  attempt per run); a self-running station is adjusted once per run learned
+  from.
 - 2026-12-04: station test results are charted (values, and fail share per
   time window judged by the exact binomial chance), first attempts only.
 - 2026-12-04: OPC UA first and IPC-CFX dropped, because boards are bought

@@ -539,3 +539,141 @@ def test_lot_release_ignores_station_charts(tmp_path):
     site.ingest_line("line-1", station_cycles(tool, 0, 2, 0, 0))
     with pytest.raises(SiteError, match="no final specifications"):
         site.release_lot("quality-1", "WO-0")
+
+
+class ScrewStation:
+    """A screwdriver cell that runs by itself; its delivered torque drifts down as
+    the bit wears. Each cycle reports the unit, the run and a torque test."""
+
+    autonomous = True
+    tool = ToolDef(tool_id="SCREW-1", tool_type="screwdriver", parameters=(
+        ParameterDef(name="torque_set", kind="setpoint", unit="N m", lower=1.0, upper=4.0),))
+
+    def __init__(self, seed=3):
+        self.tool_id = self.tool.tool_id
+        self.rng = np.random.default_rng(seed)
+        self.bias, self.dispatch, self.queue, self.cycles = 0.0, None, [], 0
+
+    def next_lot(self):
+        return None
+
+    def process(self, dispatch):
+        self.dispatch = dispatch
+
+    def set_hold(self, held):
+        pass
+
+    def samples(self, ref):
+        raise LookupError("no traces")
+
+    def poll(self, now):
+        out, self.queue = self.queue, []
+        return out
+
+    def cycle(self, at):
+        from mfg_contracts import Lot, Run, TestResult, Unit
+        i, d = self.cycles, self.dispatch
+        self.cycles += 1
+        self.bias -= 0.002 + self.rng.normal(0, 0.003)
+        used = d.setpoints["torque_set"]
+        value = used + self.bias + self.rng.normal(0, 0.03)
+        self.queue += ([Lot(lot_id="WO-S", product_id="PHONE-A", created_at=at)] if i == 0
+                       else []) + [
+            Unit(unit_id=f"SN{i}", product_id="PHONE-A", lot_id="WO-S", created_at=at),
+            Run(run_id=f"CY{i}", lot_id="WO-S", tool_id=self.tool_id, recipe_id="SCREW-A",
+                recipe_version=d.recipe.version,
+                adjustment_id=d.adjustment.adjustment_id if d.adjustment else None,
+                setpoints_recommended={"torque_set": used}, setpoints_used={"torque_set": used},
+                started_at=at, ended_at=at, unit_ids=(f"SN{i}",)),
+            TestResult(result_id=f"CY{i}-T1", unit_id=f"SN{i}", tool_id=self.tool_id,
+                       test_name="torque", passed=True, value=value, tested_at=at,
+                       run_id=f"CY{i}")]
+        return value
+
+
+SCREW_CONFIG = ControllerConfig(targets={"torque": 2.0}, gain={"torque": {"torque_set": 1.0}},
+                                output_sources={"torque": "test_value"}, process_noise=0.02,
+                                meas_noise=0.03)
+
+
+def screw_site(folder, clock, station):
+    site = Site(folder, [ScrewStation.tool], equipment=[station], clock=clock)
+    return site
+
+
+def test_a_station_is_controlled_from_its_own_test_values(tmp_path):
+    clock, station = Clock(), ScrewStation()
+    site = screw_site(tmp_path, clock, station)
+    staff(site)
+    site.draft_recipe("eng-1", recipe_id="SCREW-A", tool_type="screwdriver",
+                      setpoints={"torque_set": 2.0})
+    site.release_recipe("eng-1", "SCREW-A", 1, approved(site, RECIPE_KIND, "SCREW-A@1"))
+    site.set_adjustment_limits("eng-1", "SCREW-A", {"torque_set": 0.5},
+                               approved(site, LIMITS_KIND, "SCREW-A"))
+    site.apply_change("eng-1", approved(site, STANDING_KIND,
+                                        standing_target(ADJUSTMENT_KIND, "control")))
+    ctrl = site.attach_controller("eng-1", "SCREW-1", "SCREW-A", SCREW_CONFIG)
+
+    values = []
+    for i in range(300):
+        clock.now = EPOCH + timedelta(seconds=40 * i)
+        site.process_next("SCREW-1", "SCREW-A")
+        values.append(station.cycle(clock.now))
+        site.tick(clock.now)
+    assert ctrl.observed == 300 and ctrl.skipped == []
+    # The bit wears by about 0.6 N m over the run; the station stays on target.
+    assert station.bias < -0.4
+    assert abs(np.mean(values[-50:]) - 2.0) < 0.1
+    assert station.dispatch.setpoints["torque_set"] > 2.3
+
+    # One adjustment per run learned from, not one per dispatch.
+    site.process_next("SCREW-1", "SCREW-A")              # learns from the last cycle
+    adjustments = site.changes.count()
+    site.process_next("SCREW-1", "SCREW-A")
+    site.process_next("SCREW-1", "SCREW-A")
+    assert site.changes.count() == adjustments
+    site.close()
+
+    again = screw_site(tmp_path, clock, ScrewStation())
+    rebuilt = again.controllers[("SCREW-1", "SCREW-A")]
+    assert rebuilt.observed == 300
+    assert rebuilt.recommend().offsets["torque_set"] == pytest.approx(
+        ctrl.last.offsets["torque_set"], abs=0.05)
+    again.close()
+
+
+def test_a_station_controller_waits_for_every_unit_of_a_run(tmp_path):
+    from mfg_contracts import Lot, Run, TestResult, Unit
+    clock = Clock()
+    site = screw_site(tmp_path, clock, ScrewStation())
+    staff(site)
+    add_account(site, "line-1", ("line_feed",), display_name="line-1")
+    site.draft_recipe("eng-1", recipe_id="SCREW-A", tool_type="screwdriver",
+                      setpoints={"torque_set": 2.0})
+    site.release_recipe("eng-1", "SCREW-A", 1, approved(site, RECIPE_KIND, "SCREW-A@1"))
+    site.set_adjustment_limits("eng-1", "SCREW-A", {"torque_set": 0.5},
+                               approved(site, LIMITS_KIND, "SCREW-A"))
+    ctrl = site.attach_controller("eng-1", "SCREW-1", "SCREW-A", SCREW_CONFIG)
+    at = EPOCH
+
+    def result(unit, value, attempt=1):
+        return TestResult(result_id=f"P1-{unit}-{attempt}", unit_id=unit, tool_id="SCREW-1",
+                          test_name="torque", passed=True, value=value, tested_at=at,
+                          attempt=attempt, run_id="P1")
+
+    site.ingest_line("line-1", [
+        Lot(lot_id="WO-P", product_id="PHONE-A", created_at=at),
+        *[Unit(unit_id=u, product_id="PHONE-A", lot_id="WO-P", created_at=at)
+          for u in ("A", "B")],
+        Run(run_id="P1", lot_id="WO-P", tool_id="SCREW-1", recipe_id="SCREW-A",
+            recipe_version=1, setpoints_recommended={"torque_set": 2.0},
+            setpoints_used={"torque_set": 2.0}, started_at=at, ended_at=at,
+            unit_ids=("A", "B")),
+        result("A", 1.8)])
+    assert ctrl.observed == 0                                  # B not tested yet
+    site.ingest_line("line-1", [result("A", 2.5, attempt=2)])  # a retest does not count
+    assert ctrl.observed == 0
+    site.ingest_line("line-1", [result("B", 1.9)])
+    assert ctrl.observed == 1
+    assert ctrl.estimator.d_hat[0] == pytest.approx(1.85, abs=0.01)   # mean of A and B
+    site.close()

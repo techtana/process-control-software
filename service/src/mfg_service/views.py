@@ -83,6 +83,7 @@ def tool(site: Site, tool_id: str) -> dict:
         controllers.append({
             "recipe_id": rid, "recipe_version": ctrl.recipe.version,
             "observed_runs": ctrl.observed, "skipped_runs": len(ctrl.skipped),
+            "outputs": {o: ctrl.source(o) for o in ctrl.outputs},
             "disturbance": {o: float(v) for o, v in zip(ctrl.outputs, ctrl.estimator.d_hat)},
             "last_offsets": dict(last.offsets) if last else None,
             "at_limit": list(last.at_limit) if last else []})
