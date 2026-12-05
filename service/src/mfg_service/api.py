@@ -87,6 +87,7 @@ class ControllerBody(BaseModel):
     mpc_R: float = 0.01
     move_limit: float | None = None
     horizon: int = 1
+    output_sources: dict[str, str] = Field(default_factory=dict)   # output -> test_value
 
 
 class AccountBody(BaseModel):

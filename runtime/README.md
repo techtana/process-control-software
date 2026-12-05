@@ -23,9 +23,15 @@ or user interface yet
 - **Closes the loop.** Equipment records go to collection, which pushes them
   to SPC, anomaly detection and the controllers. Station test results go to
   SPC too (values and fail shares); each `tick` also charts fail-share
-  windows that have ended. Before each run the
+  windows that have ended. A controller learns from measurements or from
+  station test values, as its `output_sources` say; a run is learned from
+  once every output has arrived (for test values, a first-attempt result for
+  every unit the run names). Before each run the
   controller's recommendation becomes an automatic change and an adjustment,
-  and recipe management dispatches the result to the equipment.
+  and recipe management dispatches the result to the equipment. A station
+  that runs by itself (`autonomous`) has no lots, so it gets a new
+  adjustment at the first dispatch after each run its controller learned
+  from, not at every dispatch.
 - **Routes alarms.** Critical SPC or anomaly alarms hold the tool. Anomaly and
   facility warnings and critical alarms open or escalate a ticket. Facility
   alarms never hold a tool.

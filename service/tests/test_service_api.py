@@ -112,6 +112,12 @@ def test_scheduler_runs_the_line_and_skips_a_held_tool(tmp_path):
     assert len(runs) == 5 and all(r["adjustment_id"] for r in runs)
     tool = client.get(f"/api/v1/tools/{TOOL}").json()
     assert tool["controllers"][0]["observed_runs"] >= 20
+    assert set(tool["controllers"][0]["outputs"].values()) == {"measurement"}
+    page = client.get(f"/tools/{TOOL}").text
+    assert "Learns from:" in page and "(measurement)" in page
+    bad = dict(controller_body(app, setpoints), output_sources={"nothing": "test_value"})
+    r = post(client, "/api/v1/controllers", eng, bad)
+    assert r.status_code == 409 and "without a target" in r.json()["detail"]
 
     # put the tool on hold by hand, as an alarm would
     with runner.locked() as site:

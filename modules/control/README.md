@@ -31,7 +31,18 @@ that stay inside the approved adjustment limits and the tool's ranges, with
 optional feedforward from the lot's incoming measurements. It reads and
 writes the suite's shared records, so install it with the `online` extra
 (Python 3.10 or newer). `event_table_from_records` turns collected records
-into an `EventTable` for the offline components. The site runtime wires it to
+into an `EventTable` for the offline components.
+
+An output can be a measurement or, on an assembly station, a test value
+(0.4.0). `ControllerConfig.output_sources` maps an output to `"test_value"`
+(the default is `"measurement"`); the output is then the station test of that
+name, and a run's value is the mean first-attempt value of the units it
+processed. Retests are left out. `OnlineController.observe_values(run,
+values)` takes the values however they were obtained; `observe(run,
+measurements)` is the shortcut for measurements. A run that does not report
+a setpoint the controller moves is skipped with a reason.
+`event_table_from_records` also takes `test_results`, so gains can be
+identified from station data. The site runtime wires it to
 recipe and change management; see
 [controller commissioning](../../playbooks/controller-commissioning.md).
 

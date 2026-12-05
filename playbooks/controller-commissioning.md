@@ -15,6 +15,11 @@ Turning on automatic run-to-run control for one tool and recipe.
    (**enforced**). Start narrow.
 4. **SPC and anomaly detection** are already running on the tool, so a
    misbehaving controller is caught.
+5. **Station outputs.** On an assembly station the output is usually a test
+   value the station reports (torque, press force, angle). Name it in
+   `output_sources` as `test_value`; the test name is the output name. Check
+   that the station reports the setpoints it actually used with every cycle;
+   otherwise every run is skipped.
 
 ## Turn on
 
@@ -24,6 +29,8 @@ Turning on automatic run-to-run control for one tool and recipe.
 2. Attach it (`POST /api/v1/controllers`, or `Site.attach_controller`). It
    rebuilds its estimate from runs already collected, survives restarts, and
    holds the recipe unchanged until it has seen its first measured run.
+   A station that runs by itself gets a new adjustment after each cycle it
+   learned from, at the next dispatch.
 3. Every adjustment is then its own automatic change request, recorded and
    traceable from the run (**enforced**).
 
@@ -36,7 +43,7 @@ For the first two weeks, daily:
   limits are too tight or the process has drifted beyond what the recipe
   should handle; it calls for a new recipe version, not wider limits;
 - runs the controller skipped (`OnlineController.skipped`), such as missing
-  measurements;
+  measurements, a unit with no first-attempt value, or no setpoints used;
 - "adjustment refused" control alarms, which should never happen.
 
 ## Turn off

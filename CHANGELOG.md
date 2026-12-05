@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased — Control from station test values (2026-12-04)
+
+### Added
+- `r2r_control` 0.4.0: `ControllerConfig.output_sources` (`OUTPUT_SOURCES`)
+  lets an output be a station test value instead of a measurement;
+  `OnlineController.observe_values`, `source` and `outputs_from`;
+  `event_table_from_records(..., test_results=...)`.
+- Runtime: test results feed controllers; a run's value is the mean
+  first-attempt value over its units, learned from once every unit has one.
+  A station that runs by itself gets a new adjustment once per run learned
+  from.
+- Service: `POST /api/v1/controllers` takes `output_sources`; the tool page
+  and `GET /api/v1/tools/{id}` say what each controller learns from.
+
+### Changed
+- The controller skips a run that does not report a setpoint it moves,
+  instead of failing.
+
 ## Unreleased — Charts on station results (2026-12-04)
 
 ### Added

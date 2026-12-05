@@ -69,8 +69,9 @@ no alarm caught.
 
 ## Tools
 
-One page per tool: holds, the controller (runs learned from, last offsets,
-whether it is at an approved limit), the SPC charts with their limits, the
+One page per tool: holds, the controller (runs learned from, what it learns
+from: a **measurement** or a **station test value**, last offsets, whether it
+is at an approved limit), the SPC charts with their limits, the
 anomaly model (and how many recent runs it could not judge), and recent runs
 with their results.
 

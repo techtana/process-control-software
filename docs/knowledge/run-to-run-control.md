@@ -83,7 +83,9 @@ on purpose. The toolkit uses only DOE and open-loop runs for the gain.
   experiment planner, simulator, optimizer, diagnostics). Theory:
   [`docs/architecture.md`](../architecture.md).
 - Online controller: `modules/control/src/r2r_control/online/controller.py`
-  (Kalman estimator and constrained MPC reused from the toolkit).
+  (Kalman estimator and constrained MPC reused from the toolkit). An output
+  is a measurement or a station test value (`output_sources`); on a station
+  each cycle is one run, so the controller learns from every unit.
 - Every adjustment is an automatic change request under a standing approval,
   inside approved limits (`modules/recipe`, `modules/change`, runtime).
 - The workbench estimates gains from experiments
@@ -101,6 +103,10 @@ All on the simulated line:
   (y0 = 22.8 instead of about 13); fixed 2026-12-02 by holding the recipe
   until the first measurement.
 - A 19-run experiment recovered the gain to within 0.1 (2026-12-02).
+- A simulated screwdriver whose torque drifted down about 0.6 N m over 300
+  cycles as its bit wore stayed within 0.1 N m of target when controlled
+  from its own torque readings, inside a 0.5 N m adjustment limit
+  (2026-12-04, `modules/control/tests/online/test_station_outputs.py`).
 - Open in the toolkit: the gain-mismatch check reads high under feedback; see
   the [control README](../../modules/control/README.md#known-issues).
 

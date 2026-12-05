@@ -9,6 +9,22 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-04: control from station test values (PR #14)
+
+- **Each output says where it comes from** (`output_sources`: measurement or
+  station test value), rather than the runtime guessing from whichever record
+  arrives, so a name used by both a measurement and a test is never mixed up.
+- **A run's value is the mean first-attempt test value over its units,**
+  learned from once every unit the run names has a first attempt. Retests
+  show the repair, not the process, as on the charts.
+- **A self-running station is adjusted once per run learned from,** at the
+  next dispatch, not at every dispatch: it is dispatched on a timer, and an
+  adjustment per dispatch would file a change with nothing new learned.
+  Until the first run is learned from, the recipe runs as released.
+- **No feedforward on self-running stations:** they have no incoming lot.
+- Rejected: copying test values into `Measurement` records, for the same
+  reason as on the charts (every value stored twice).
+
 ## 2026-12-04: charts on station results (PR #13)
 
 - **Station test results feed SPC directly,** instead of being copied into
@@ -26,7 +42,8 @@ messages.
   fewer is good news and must not hold a station.
 - **Lot release ignores charts on station results;** it checks measurements
   against specification limits, which station charts are not.
-- Left for later: the online controller learning from station test values.
+- Left for later: the online controller learning from station test values
+  (done the same day, PR #14).
 
 ## 2026-12-04: OPC UA station adapter (PR #11)
 
