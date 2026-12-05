@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 license = { text = "Proprietary" }
 dependencies = [
     "mfg-runtime>=0.1.0",
-    "mfg-contracts>=0.4.0",
+    "mfg-contracts>=0.7.0",
     "mfg-access>=0.1.0",
     "mfg-sim>=0.1.0",
     "mfg-quality>=0.1.0",

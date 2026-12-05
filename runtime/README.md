@@ -21,7 +21,9 @@ or user interface yet
   the change from the change log, checks it is approved, carries it out and
   marks it applied.
 - **Closes the loop.** Equipment records go to collection, which pushes them
-  to SPC, anomaly detection and the controllers. Before each run the
+  to SPC, anomaly detection and the controllers. Station test results go to
+  SPC too (values and fail shares); each `tick` also charts fail-share
+  windows that have ended. Before each run the
   controller's recommendation becomes an automatic change and an adjustment,
   and recipe management dispatches the result to the equipment.
 - **Routes alarms.** Critical SPC or anomaly alarms hold the tool. Anomaly and

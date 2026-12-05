@@ -10,7 +10,8 @@ It does four things the modules cannot do alone:
    module that carries it out, and marks it applied. Refusals are recorded. A
    change request built by hand, or a name typed in, cannot get past this.
 2. **The loop is closed.** Records from equipment go to collection; collection
-   pushes them to SPC, anomaly detection and the controllers; controller
+   pushes them to SPC (measurements and station test results), anomaly
+   detection and the controllers; controller
    recommendations go back through change management and recipe management
    to the equipment.
 3. **Alarms are routed.** A critical SPC or anomaly alarm puts the tool on
@@ -49,7 +50,7 @@ from mfg_contracts import (Alarm, CertificateValue, ChangeRequest, ChangeStatus,
                            ControllerSetting,
                            FacilityReading, JsonlLog, MaterialLot, MaterialUse, Measurement,
                            QualityDisposition, RecipeAdjustment, Record, Run, Severity,
-                           SqliteStore, ToolDef, TraceRef)
+                           SqliteStore, TestResult, ToolDef, TraceRef)
 from mfg_contracts.store import index_of
 from mfg_facility import FacilityMonitor
 from mfg_fdc import FdcMonitor
@@ -58,7 +59,7 @@ from mfg_quality import (ComplaintReport, Genealogy, LotTrace, MaterialSpec, Par
                          SupplierScore, inspect_material, investigate, release_lot,
                          supplier_scorecard)
 from mfg_recipe import ADJUSTMENT_KIND, Dispatch, RecipeError, RecipeManager
-from mfg_spc import SpcMonitor
+from mfg_spc import SpcMonitor, window_start
 from mfg_traces import TraceStore
 from r2r_control.online import ControllerConfig, OnlineController
 
@@ -520,7 +521,7 @@ class Site:
         if final_specs is None:
             final_specs = {}
             for lim in self.spc.charts():
-                if lim.lsl is None and lim.usl is None:
+                if lim.source != "measurement" or (lim.lsl is None and lim.usl is None):
                     continue
                 if any(lim.matches(lim.parameter, r.tool_id, r.recipe_id) for r in runs):
                     final_specs[lim.parameter] = ParameterSpec(lsl=lim.lsl, usl=lim.usl)
@@ -631,6 +632,8 @@ class Site:
                     alarm_id=f"RT-REFUSED-{len(self.events):06d}", source="runtime",
                     severity=Severity.WARNING, message=f"collection refused a record: {reason}",
                     raised_at=now, tool_id=eq.tool_id))
+        for alarm in self.spc.flush(now):              # fail-share windows that have ended
+            self._react(alarm)
         return accepted
 
     def process_next(self, tool_id: str, recipe_id: str) -> Dispatch | None:
@@ -789,6 +792,10 @@ class Site:
                 ctrl = self.controllers.get((run.tool_id, run.recipe_id))
                 if ctrl is not None:
                     self._feed_controller(ctrl, run.run_id)
+        elif isinstance(record, TestResult):
+            run = self.collection.run(record.run_id) if record.run_id else None
+            for alarm in self.spc.observe_test(record, run):
+                self._react(alarm)
         elif isinstance(record, TraceRef):
             eq = self.equipment.get(record.tool_id)
             if eq is None:
@@ -818,10 +825,52 @@ class Site:
         self._alarm(alarm)
         self._react(alarm)
 
+    def _replay_test_chart(self, limits) -> None:
+        """Feed one test-result chart its recent results again, in arrival order.
+
+        A fail-share chart gets its most recent ``max_points`` windows and
+        the open one; the oldest window read is left out unless every result
+        was read, because it may be only partly read.
+        """
+        fail_share = limits.source == "test_fail_share"
+        n = self.spc.max_points * (20 if fail_share else 1)
+        runs: dict[str, Run] = {}
+
+        def run_of(r):
+            if not r.run_id:
+                return None
+            if r.run_id not in runs:
+                runs[r.run_id] = self.collection.run(r.run_id)
+            return runs[r.run_id]
+
+        while True:
+            recent = self.collection.test_results(test_name=limits.parameter,
+                                                  tool_id=limits.tool_id, limit=n)
+            matching = [r for r in recent if r.attempt == 1 and (
+                limits.recipe_id is None or getattr(run_of(r), "recipe_id", None)
+                == limits.recipe_id)]
+            read_all = len(recent) < n
+            if fail_share:
+                starts = {window_start(r.tested_at, limits.window_minutes) for r in matching}
+                if read_all or len(starts) > self.spc.max_points + 1:
+                    break
+            elif read_all or sum(r.value is not None for r in matching) >= self.spc.max_points:
+                break
+            n *= 4
+        if fail_share and not read_all and matching:
+            oldest = min(window_start(r.tested_at, limits.window_minutes) for r in matching)
+            matching = [r for r in matching
+                        if window_start(r.tested_at, limits.window_minutes) > oldest]
+        for r in matching:
+            self.spc.observe_test(r, run_of(r), only=(limits.chart_id,))
+
     def _replay_chart(self) -> None:
         """Feed each chart its most recent points again (at most ``max_points``)."""
         wanted: dict[str, Measurement] = {}
         for limits in self.spc.charts():
+            if limits.source != "measurement":
+                self._replay_test_chart(limits)
+                continue
             n = self.spc.max_points
             while True:
                 recent = self.collection.measurements(parameter=limits.parameter, limit=n)

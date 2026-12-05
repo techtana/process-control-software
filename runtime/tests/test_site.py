@@ -472,3 +472,70 @@ def test_a_drifting_tool_is_warned_about_and_refitted_from_recent_runs(tmp_path)
         rebuilt = again.fdc._entries[(tool, RECIPE)].model
         assert rebuilt.n_train == 100 and rebuilt.features == model.features
         assert rebuilt.t2_limit == pytest.approx(model.t2_limit)
+
+
+def station_cycles(tool, hour, units, failing, start, torque=2.0):
+    """One hour of station cycles as a line system sends them."""
+    from mfg_contracts import Lot, Run, TestResult, Unit
+    t0 = EPOCH + timedelta(hours=hour)
+    out = [Lot(lot_id=f"WO-{hour}", product_id="PHONE-A", created_at=t0)]
+    for k in range(units):
+        i, at = start + k, t0 + timedelta(seconds=50 * k)
+        out += [Unit(unit_id=f"SN{i}", product_id="PHONE-A", lot_id=f"WO-{hour}", created_at=at),
+                Run(run_id=f"CY{i}", lot_id=f"WO-{hour}", tool_id=tool, recipe_id=RECIPE,
+                    recipe_version=1, setpoints_recommended={}, setpoints_used={},
+                    started_at=at, ended_at=at, unit_ids=(f"SN{i}",)),
+                TestResult(result_id=f"CY{i}-T0", unit_id=f"SN{i}", tool_id=tool,
+                           test_name="cycle_ok", passed=k >= failing, tested_at=at,
+                           run_id=f"CY{i}"),
+                TestResult(result_id=f"CY{i}-T1", unit_id=f"SN{i}", tool_id=tool,
+                           test_name="torque", passed=True, value=torque, tested_at=at,
+                           run_id=f"CY{i}")]
+    return out
+
+
+def test_station_results_are_charted_and_hold_the_station(tmp_path):
+    site, setup, clock = build(tmp_path)
+    tool = setup.tool.tool_id
+    commission(site, setup)
+    add_account(site, "line-1", ("line_feed",), display_name="line-1")
+    site.set_control_limits("eng-1", approved(site, CHART_KIND, "FAIL"), parameter="cycle_ok",
+                            center=0.02, tool_id=tool, source="test_fail_share",
+                            window_minutes=60)
+    site.set_control_limits("eng-1", approved(site, CHART_KIND, "TQ"), parameter="torque",
+                            center=2.0, sigma=0.05, tool_id=tool, source="test_value",
+                            recipe_id=RECIPE, rules=("beyond_3s",))
+    site.ingest_line("line-1", station_cycles(tool, 0, 60, 1, 0))
+    site.ingest_line("line-1", station_cycles(tool, 1, 60, 10, 100))
+    assert not site.holds.active(tool)
+    site.ingest_line("line-1", station_cycles(tool, 2, 1, 0, 200))      # hour 1 is charted
+    (hold,) = site.holds.active(tool)
+    assert hold.placed_by == "spc" and "cycle_ok failed on 10 of 60 units" in hold.reason
+    with pytest.raises(ToolOnHold):
+        site.process_next(tool, RECIPE)
+    assert site.spc.points("TQ") == pytest.approx([2.0] * 121)
+    points = site.spc.chart_points("FAIL")
+    alarms = site.alarms()
+    site.close()
+
+    reopened = Site(tmp_path, [setup.tool], equipment=[SimEquipment(setup.line)], clock=clock)
+    assert reopened.spc.chart_points("FAIL") == points, "rebuilt, with hour 2 still open"
+    assert len(reopened.spc.points("TQ")) == 121 and reopened.alarms() == alarms
+    clock.now = EPOCH + timedelta(hours=4)
+    reopened.tick(clock.now)                                    # hour 2 has ended: charted
+    assert [p.size for p in reopened.spc.chart_points("FAIL")] == [60, 60, 1]
+    assert reopened.alarms() == alarms
+    reopened.close()
+
+
+def test_lot_release_ignores_station_charts(tmp_path):
+    site, setup, clock = build(tmp_path)
+    tool = setup.tool.tool_id
+    commission(site, setup)
+    site.set_control_limits("eng-1", approved(site, CHART_KIND, "TQ"), parameter="torque",
+                            center=2.0, sigma=0.05, lsl=1.8, usl=2.2, tool_id=tool,
+                            source="test_value")
+    add_account(site, "line-1", ("line_feed",), display_name="line-1")
+    site.ingest_line("line-1", station_cycles(tool, 0, 2, 0, 0))
+    with pytest.raises(SiteError, match="no final specifications"):
+        site.release_lot("quality-1", "WO-0")

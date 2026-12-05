@@ -70,7 +70,7 @@ You need Python 3.11 or newer and Git.
    pip install -r requirements-dev.txt
    ```
 
-3. Run every test. All 322 should pass, in about a minute and a half:
+3. Run every test. All 338 should pass, in about a minute and a half:
 
    ```bash
    pytest
@@ -88,7 +88,7 @@ You need Python 3.11 or newer and Git.
 
 | Path | Package | What it does |
 |---|---|---|
-| [`contracts/`](contracts/README.md) | `mfg_contracts` 0.6.0 | The shared records and stores (SQLite, JSON lines, memory) |
+| [`contracts/`](contracts/README.md) | `mfg_contracts` 0.7.0 | The shared records and stores (SQLite, JSON lines, memory) |
 | [`modules/access/`](modules/access/README.md) | `mfg_access` | Accounts, roles, permission checks |
 | [`modules/change/`](modules/change/README.md) | `mfg_change` | Change requests and standing approvals |
 | [`modules/recipe/`](modules/recipe/README.md) | `mfg_recipe` | Recipe versions, release, rollback, adjustments |
@@ -145,10 +145,9 @@ Unversioned packages are at 0.1.0.
 There are no open issues in this repository's GitHub issues. Known open
 problems are recorded in the docs:
 
-- Station results are stored and counted in yield, but no control chart or
-  controller watches them yet: SPC and the online controller only take
-  `Measurement` records, and stations report `TestResult`s (found
-  2026-12-04 while writing the learning page).
+- The online controller still learns only from `Measurement` records, so it
+  cannot yet adjust a station from its own test values. Control charts do
+  watch station results (since 2026-12-04).
 - Only the latest station cycle can be read; cycles finished between polls
   are counted as missed, not recovered
   ([adapter README](adapters/opcua/README.md#limits)).
@@ -168,8 +167,8 @@ problems are recorded in the docs:
    it through the line feed (2026-12-04).
 3. Build and run the Docker image on a plant server with the real identity
    provider.
-4. Chart station results: feed `TestResult` values and pass/fail counts to
-   SPC (individuals and p-charts), so a drifting station raises an alarm.
+4. ~~Chart station results~~: done 2026-12-04 (PR #13). Test values and
+   fail shares per window are charted; a fail-share spike holds the station.
 5. A simulated assembly line, closed-loop paste printing if relevant, and
    screens for serial lookup and yield (steps 4 to 6 of the
    [consumer-device plan](docs/design/plans/2026-12-03-consumer-device-assembly.md)).
@@ -181,6 +180,8 @@ problems are recorded in the docs:
 The most important ones, newest first. The full log is
 [DECISIONS.md](docs/design/DECISIONS.md).
 
+- 2026-12-04: station test results are charted (values, and fail share per
+  time window judged by the exact binomial chance), first attempts only.
 - 2026-12-04: OPC UA first and IPC-CFX dropped, because boards are bought
   from a contract manufacturer.
 - 2026-12-04: a hold placed at the site is written to the station, so it

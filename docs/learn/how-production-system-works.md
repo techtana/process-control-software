@@ -145,11 +145,11 @@ from the station to the operator's screen.
    in `site.db` (`Collector.ingest`,
    `modules/collection/src/mfg_collection/collector.py`).
 5. The runtime's `Site._on_record` hears every stored record. Measurements go
-   to SPC (`SpcMonitor.observe`) and to any controller; traces go to anomaly
+   to SPC (`SpcMonitor.observe`) and to any controller; station test
+   results go to SPC (`SpcMonitor.observe_test`); traces go to anomaly
    detection. An alarm goes to `Site._react`, which holds the station
    (`HoldBoard.place`) and opens or escalates a ticket
-   (`TicketQueue.from_alarm`). *Test results and defects from stations are
-   stored and counted in yield, but no chart watches them yet.*
+   (`TicketQueue.from_alarm`).
 6. The same step calls `Site.process_next` for each station listed in
    `loop.dispatch`: it writes the hold flag (`OpcUaStation.set_hold`) and
    pushes the released recipe if it changed (`OpcUaStation.process`).

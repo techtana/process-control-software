@@ -10,6 +10,10 @@ from enum import Enum
 from ._base import Record, require, require_id, utc
 
 
+#: What a control chart can follow; see ``ControlLimits``.
+CHART_SOURCES = ("measurement", "test_value", "test_fail_share")
+
+
 @dataclass(frozen=True, kw_only=True)
 class ControlLimits(Record):
     """The approved control chart for one measured parameter in one context.
@@ -18,6 +22,17 @@ class ControlLimits(Record):
     and ``sigma`` set the control limits (center ± 3 sigma). ``lsl`` and ``usl``
     are the specification limits, if any. ``rules`` names the run rules in
     force (see the SPC module). Every set of limits names its change request.
+
+    ``source`` says what the chart follows (see ``CHART_SOURCES``):
+
+    - ``measurement``: the mean of each ``Measurement`` of ``parameter``.
+    - ``test_value``: the value of each first-attempt ``TestResult`` whose
+      ``test_name`` is ``parameter``, one point per unit.
+    - ``test_fail_share``: the share of units failing that test in each window
+      of ``window_minutes`` (a p-chart). ``center`` is the approved fail share,
+      between 0 and 1, and ``sigma`` the spread of one unit,
+      sqrt(center * (1 - center)). ``usl`` may cap the share; ``lsl`` is
+      meaningless here and refused.
     """
 
     chart_id: str
@@ -31,6 +46,8 @@ class ControlLimits(Record):
     rules: tuple[str, ...] = ()
     created_at: datetime
     change_id: str
+    source: str = "measurement"
+    window_minutes: int | None = None
 
     def __post_init__(self) -> None:
         for name in ("chart_id", "parameter", "change_id"):
@@ -45,6 +62,25 @@ class ControlLimits(Record):
             require(self.lsl < self.usl, "ControlLimits: lsl must be below usl")
         self._set("rules", tuple(self.rules))
         self._set("created_at", utc(self.created_at, "ControlLimits.created_at"))
+        require(self.source in CHART_SOURCES,
+                f"ControlLimits.source must be one of {list(CHART_SOURCES)}")
+        if self.source == "test_fail_share":
+            w = self.window_minutes
+            require(isinstance(w, int) and not isinstance(w, bool) and w >= 1,
+                    "ControlLimits.window_minutes must be a whole number of minutes >= 1 "
+                    "for a test_fail_share chart")
+            require(0 < self.center < 1,
+                    "ControlLimits.center is a fail share and must be between 0 and 1")
+            require(math.isclose(self.sigma, math.sqrt(self.center * (1 - self.center)),
+                                 rel_tol=1e-6),
+                    "ControlLimits.sigma of a test_fail_share chart must be "
+                    "sqrt(center * (1 - center))")
+            require(self.lsl is None, "a test_fail_share chart takes no lsl")
+            require(self.usl is None or 0 < self.usl <= 1,
+                    "ControlLimits.usl of a test_fail_share chart must be in (0, 1]")
+        else:
+            require(self.window_minutes is None,
+                    "ControlLimits.window_minutes is only for test_fail_share charts")
 
     def matches(self, parameter: str, tool_id: str, recipe_id: str) -> bool:
         return (self.parameter == parameter

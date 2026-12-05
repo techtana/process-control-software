@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mfg-contracts"
-version = "0.6.0"
+version = "0.7.0"
 description = "Shared records that the production-system modules exchange: master data, recipes, runs, measurements, traces, alarms and change requests."
 readme = "README.md"
 requires-python = ">=3.10"

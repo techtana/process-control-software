@@ -60,7 +60,9 @@ class ControlLimitsBody(BaseModel):
     change_id: str
     parameter: str
     center: float
-    sigma: float
+    sigma: float | None = None          # follows from center on a test_fail_share chart
+    source: str = "measurement"
+    window_minutes: int | None = None
     tool_id: str | None = None
     recipe_id: str | None = None
     lsl: float | None = None
