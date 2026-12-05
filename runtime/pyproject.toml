@@ -10,13 +10,13 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Proprietary" }
 dependencies = [
-    "mfg-contracts>=0.3.0",
+    "mfg-contracts>=0.7.0",
     "mfg-access>=0.1.0",
     "mfg-change>=0.1.0",
     "mfg-recipe>=0.1.0",
     "mfg-collection>=0.1.0",
     "mfg-traces>=0.1.0",
-    "mfg-spc>=0.1.0",
+    "mfg-spc>=0.2.0",
     "mfg-fdc>=0.1.0",
     "mfg-maintenance>=0.1.0",
     "mfg-facility>=0.1.0",

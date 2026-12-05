@@ -2,6 +2,8 @@
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from mfg_contracts import Assembly, Defect, Lot, Run, TestResult, Unit
 from service_helpers import make, post, sign_in
 
@@ -71,3 +73,37 @@ def test_line_feed_unit_lookup_repair_and_yield(tmp_path):
     assert (fct["units"], fct["first_pass"], fct["final_pass"]) == (3, 2, 3)
     assert y["rolled_throughput_yield"] == fct["fpy"]
     assert y["pareto"][0]["code"] == "NO_BOOT"
+
+
+def test_a_fail_share_chart_is_approved_and_drawn(tmp_path):
+    from service_helpers import TOOL
+    app, client = make(tmp_path, dispatch=False)
+    eng = sign_in(client, "eng-1")
+    cid = post(client, "/api/v1/changes", eng, {"target_kind": "control_limits",
+                                                "target_id": "FAIL", "summary": "fail share"}
+               ).json()["change_id"]
+    post(client, f"/api/v1/changes/{cid}/approve", sign_in(client, "approver-1"))
+    eng = sign_in(client, "eng-1")
+    r = post(client, "/api/v1/control-limits", eng,
+             {"change_id": cid, "parameter": "cycle_ok", "center": 0.05, "tool_id": TOOL,
+              "source": "test_fail_share", "window_minutes": 60})
+    assert r.status_code == 200, r.text
+    assert r.json()["sigma"] == pytest.approx((0.05 * 0.95) ** 0.5)
+    out = [Lot(lot_id="WO1", product_id="PHONE-A", created_at=T0)]
+    for i, h in enumerate([0] * 20 + [1]):
+        at = T0 + timedelta(hours=h, minutes=i)
+        out += [Unit(unit_id=f"SN{i}", product_id="PHONE-A", lot_id="WO1", created_at=at),
+                Run(run_id=f"CY{i}", lot_id="WO1", tool_id=TOOL, recipe_id="SCREW",
+                    recipe_version=1, setpoints_recommended={}, setpoints_used={},
+                    started_at=at, ended_at=at, unit_ids=(f"SN{i}",)),
+                TestResult(result_id=f"CY{i}-T0", unit_id=f"SN{i}", tool_id=TOOL,
+                           test_name="cycle_ok", passed=i % 10 != 3, run_id=f"CY{i}",
+                           tested_at=at)]
+    feed = sign_in(client, "line-1")
+    r = post(client, "/api/v1/line/records", feed, {"records": [x.to_dict() for x in out]})
+    assert r.status_code == 200, r.text
+    sign_in(client, "technician-1")
+    chart = client.get("/api/v1/charts/FAIL").json()
+    assert chart["points"] == [0.1] and chart["detail"][0]["size"] == 20
+    page = client.get(f"/tools/{TOOL}").text
+    assert "share failing, per 60 min" in page and "1 points" in page

@@ -9,6 +9,25 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-04: charts on station results (PR #13)
+
+- **Station test results feed SPC directly,** instead of being copied into
+  `Measurement` records: a chart's `source` says what it follows. Copying
+  would have stored every value twice.
+- **Only first attempts are charted.** A retest after rework shows the repair,
+  not the station.
+- **Pass/fail is charted as a fail share per fixed time window,** aligned to
+  midnight UTC, rather than per fixed count of units. A window's boundaries
+  do not depend on where reading starts, so a restart rebuilds the same
+  points and raises no duplicate alarms.
+- **A window is judged by the exact binomial chance** at the approved share
+  (0.135 %, one side of 3σ), not by ±3σ. At low shares and small windows the
+  approximation alarms on a single failing unit. Only more failures alarm;
+  fewer is good news and must not hold a station.
+- **Lot release ignores charts on station results;** it checks measurements
+  against specification limits, which station charts are not.
+- Left for later: the online controller learning from station test values.
+
 ## 2026-12-04: OPC UA station adapter (PR #11)
 
 - **Boards come from an electronics manufacturing service** (owner's

@@ -97,10 +97,16 @@ def tool(request: Request, tool_id: str):
         for chart_id in t["charts"]:
             c = views.chart(site, chart_id)
             lim = c["limits"]
-            charts.append({"id": chart_id, "parameter": lim["parameter"],
+            fail_share = lim["source"] == "test_fail_share"
+            kind = {"measurement": "measurement",
+                    "test_value": "station test value, first attempts",
+                    "test_fail_share": f"share failing, per {lim['window_minutes']} min"
+                    }[lim["source"]]
+            charts.append({"id": chart_id, "parameter": lim["parameter"], "kind": kind,
                            "svg": views.chart_svg(c["points"], lim["center"], lim["sigma"],
-                                                  lim["lsl"], lim["usl"]),
-                           "n": len(c["points"])})
+                                                  lim["lsl"], lim["usl"],
+                                                  detail=c["detail"] if fail_share else None),
+                           "n": len(c["points"]), "late": c["late_results"]})
         return {"t": t, "charts": charts, "runs": views.runs(site, tool_id, 20)}
     return _page(request, "tool.html", build)
 
@@ -218,8 +224,8 @@ def quality(request: Request, lot: str = ""):
                 found = views.lot(site, lot.strip())
             except Exception as exc:              # noqa: BLE001 - shown on the page
                 error = str(exc)
-        spec_charts = [c.chart_id for c in site.spc.charts()
-                       if c.lsl is not None or c.usl is not None]
+        spec_charts = [c.chart_id for c in site.spc.charts() if c.source == "measurement"
+                       and (c.lsl is not None or c.usl is not None)]
         return {"lot_id": lot.strip(), "found": found, "error": error,
                 "spec_charts": spec_charts,
                 "complaints": site.complaints(20), "suppliers": views.supplier_scores(site)}

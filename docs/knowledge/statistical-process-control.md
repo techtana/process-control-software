@@ -71,6 +71,17 @@ counts, not measurements. Two charts handle them:
   lower limit is cut at 0.
 - The **u-chart** follows defects per unit, with limits ū ± 3 √(ū / n).
 
+The ±3σ formula for the p-chart is an approximation that only works when a
+sample holds enough failures on average. With p̄ = 2 % and only 3 units,
+one failing unit is a share of 33 %, which the formula puts 3.9σ above the
+center, yet one failure in three units happens about 6 % of the time when
+nothing is wrong. The exact answer comes from the binomial distribution:
+the chance of at least k failures in n units when each fails with
+probability p̄. A sample is a signal when that chance is below 0.135 %, the
+chance of a point beyond 3σ on one side of a normal curve. For n = 3 at 2 %,
+two failures have a chance of about 0.12 % and are a signal; a single
+failure is not.
+
 ## Rules of thumb and typical numbers
 
 - Use at least 20 points to estimate limits (the suite refuses fewer).
@@ -93,11 +104,17 @@ counts, not measurements. Two charts handle them:
 
 - `modules/spc/src/mfg_spc/monitor.py`: charts, the five rules, spec alarms,
   `estimate_limits` (moving range) and `capability`.
-- `modules/spc/src/mfg_spc/attribute.py`: `p_chart` and `u_chart`.
+- `modules/spc/src/mfg_spc/attribute.py`: `p_chart` and `u_chart` for
+  analysis of past samples.
+- Live charts on station results (`observe_test` in `monitor.py`): a
+  `test_value` chart follows one test's value per unit; a `test_fail_share`
+  chart is a p-chart per time window, judged by the exact binomial chance
+  and only upward (fewer failures never alarm). Retests are left out. See
+  [DECISIONS.md](../design/DECISIONS.md) (2026-12-04, PR #13).
 - Limits are approved through a `control_limits` change request; a critical
   SPC alarm holds the tool (`runtime/src/mfg_runtime/site.py`). The playbook
   [alarm response](../../playbooks/alarm-response.md) says who acts.
-- Lot release uses the spec limits on approved charts.
+- Lot release uses the spec limits on approved measurement charts.
 
 ## What we found
 
@@ -108,7 +125,10 @@ counts, not measurements. Two charts handle them:
 ## Open questions
 
 - Which charts each real station needs, and their rules.
-- X-bar/R and EWMA charts are not implemented.
+- X-bar/R and EWMA charts are not implemented, nor a live u-chart on
+  defects.
+- The right window length per station: long enough to hold several expected
+  failures, short enough to catch a problem within a shift.
 
 ## Sources and further reading
 

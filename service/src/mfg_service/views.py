@@ -105,14 +105,32 @@ def chart(site: Site, chart_id: str) -> dict:
     limits = next((c for c in site.spc.charts() if c.chart_id == chart_id), None)
     if limits is None:
         raise SiteError(f"no chart {chart_id!r}")
-    return {"limits": limits.to_dict(), "points": list(site.spc.points(chart_id))}
+    detail = site.spc.chart_points(chart_id)
+    return {"limits": limits.to_dict(), "points": [p.value for p in detail],
+            "detail": [{"point_id": p.point_id, "run_id": p.run_id, "value": p.value,
+                        "size": p.size, "lcl": p.lcl, "ucl": p.ucl, "beyond": p.beyond}
+                       for p in detail],
+            "late_results": site.spc.late_results(chart_id)}
 
 
 def chart_svg(points, center: float, sigma: float, lsl=None, usl=None,
-              width: int = 640, height: int = 160) -> str:
-    """A small control chart as inline SVG (server-drawn, no JavaScript)."""
+              width: int = 640, height: int = 160, detail=None) -> str:
+    """A small control chart as inline SVG (server-drawn, no JavaScript).
+
+    ``detail`` (from :func:`chart`) gives each point its own limits, as on a
+    fail-share chart; without it the limits are center ± 3 sigma.
+    """
     pts = list(points)[-100:]
-    lines = [center - 3 * sigma, center + 3 * sigma] + [v for v in (lsl, usl) if v is not None]
+    detail = list(detail)[-100:] if detail else None
+    if detail:
+        lcls, ucls = [d["lcl"] for d in detail], [d["ucl"] for d in detail]
+        outs = [d["beyond"] for d in detail]
+    else:
+        lcls = [center - 3 * sigma] * len(pts)
+        ucls = [center + 3 * sigma] * len(pts)
+        outs = [abs(v - center) > 3 * sigma for v in pts]
+    lines = ([center - 3 * sigma, center + 3 * sigma] if not detail else [*lcls, *ucls]) \
+        + [v for v in (lsl, usl) if v is not None]
     lo = min([*pts, *lines]) if pts else center - 4 * sigma
     hi = max([*pts, *lines]) if pts else center + 4 * sigma
     span = (hi - lo) or 1.0
@@ -126,16 +144,22 @@ def chart_svg(points, center: float, sigma: float, lsl=None, usl=None,
 
     parts = [f'<svg viewBox="0 0 {width} {height}" class="chart" role="img" '
              f'aria-label="control chart">']
-    for v, cls in [(center, "center"), (center - 3 * sigma, "limit"),
-                   (center + 3 * sigma, "limit"), (lsl, "spec"), (usl, "spec")]:
+    flat = [(center, "center"), (lsl, "spec"), (usl, "spec")]
+    if not detail:
+        flat += [(center - 3 * sigma, "limit"), (center + 3 * sigma, "limit")]
+    for v, cls in flat:
         if v is not None:
             parts.append(f'<line class="{cls}" x1="{pad}" x2="{width - pad}" '
                          f'y1="{y(v):.1f}" y2="{y(v):.1f}"/>')
+    if detail and len(pts) > 1:
+        for limit in (lcls, ucls):
+            path = " ".join(f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(limit))
+            parts.append(f'<polyline class="limit" fill="none" points="{path}"/>')
     if pts:
         path = " ".join(f"{x(i):.1f},{y(v):.1f}" for i, v in enumerate(pts))
         parts.append(f'<polyline class="data" points="{path}"/>')
         for i, v in enumerate(pts):
-            out = abs(v - center) > 3 * sigma
+            out = outs[i]
             parts.append(f'<circle class="{"out" if out else "pt"}" cx="{x(i):.1f}" '
                          f'cy="{y(v):.1f}" r="{3 if out else 2}"/>')
     parts.append("</svg>")

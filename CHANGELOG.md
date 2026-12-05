@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — Charts on station results (2026-12-04)
+
+### Added
+- `mfg_spc` 0.2.0: charts on station `TestResult`s. `test_value` charts one
+  point per unit; `test_fail_share` is a p-chart of the share failing per
+  time window, judged by the exact binomial chance and upward only.
+  `observe_test`, `flush`, `chart_points`, `late_results`,
+  `estimate_fail_share`, `fail_share_limit`, `window_start`.
+- `mfg_contracts` 0.7.0: `ControlLimits.source` and `window_minutes`
+  (`CHART_SOURCES`). Limits stored before this version load as measurement
+  charts.
+- Runtime: test results go to SPC; `tick` charts ended windows; charts on
+  test results are rebuilt on start.
+- Service: `POST /api/v1/control-limits` takes `source` and `window_minutes`
+  (`sigma` optional for fail-share charts); `GET /api/v1/charts/{id}` gives
+  each point's size and limits; the tool page draws per-point limits.
+
+### Changed
+- Lot release only takes specification limits from measurement charts.
+
 ## Unreleased — Documentation refresh (2026-12-04)
 
 ### Added

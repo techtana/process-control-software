@@ -19,7 +19,7 @@
 {% if not charts %}<p class="muted">No charts for this tool.</p>{% endif %}
 {% for c in charts %}
 <figure>
-  <figcaption>{{ c.id }} · {{ c.parameter }} · {{ c.n }} points</figcaption>
+  <figcaption>{{ c.id }} · {{ c.parameter }} ({{ c.kind }}) · {{ c.n }} points{% if c.late %} · {{ c.late }} late results left out{% endif %}</figcaption>
   {{ c.svg|safe }}
 </figure>
 {% endfor %}

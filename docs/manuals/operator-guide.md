@@ -70,9 +70,17 @@ no alarm caught.
 ## Tools
 
 One page per tool: holds, the controller (runs learned from, last offsets,
-whether it is at an approved limit), the SPC chart with its limits, the
+whether it is at an approved limit), the SPC charts with their limits, the
 anomaly model (and how many recent runs it could not judge), and recent runs
 with their results.
+
+Each chart's caption says what it follows: a **measurement**, a **station
+test value, first attempts** (one point per unit), or a **share failing, per
+N min** (one point per time window, with limits that move with the number of
+units in it). A share-failing point appears once its window has ended. If
+the caption says some results were **late**, a line system sent them after
+their window was charted; ask whoever runs the feed to check its clock or
+delay.
 
 ## What normal looks like
 

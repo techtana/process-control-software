@@ -3,7 +3,7 @@
 The shared records that the production-system modules exchange. Modules talk
 to each other only through these records.
 
-**Version** 0.6.0 · record layout version 1 · standard library only ·
+**Version** 0.7.0 · record layout version 1 · standard library only ·
 Python 3.10 or newer
 
 ## The records
@@ -20,7 +20,7 @@ Python 3.10 or newer
 | `TraceRef` | A pointer to the sensor traces of one run (the samples stay in bulk storage) |
 | `Alarm` | Something a detection module wants acted on |
 | `ChangeRequest` | The proposal, decision and application of one change |
-| `ControlLimits` | An approved SPC chart: center, sigma, specification limits, rules |
+| `ControlLimits` | An approved SPC chart: what it follows (`source`: measurement, station test value or test fail share per `window_minutes`), center, sigma, specification limits, rules |
 | `Hold` | A tool stopped until a person releases it |
 | `Ticket` | Repair work on a tool or facility asset |
 | `FacilityReading` | One reading from a facility sensor |
