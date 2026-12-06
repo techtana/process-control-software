@@ -7,14 +7,16 @@ nothing else from it.
 
 ``SimEquipment`` is the adapter for the simulated line. It releases each
 record only when it would really be available: a run when it ends, a
-measurement when it is measured.
+measurement when it is measured. The simulated assembly line
+(``mfg_sim.assembly``) brings its own adapters, one per station;
+:func:`resume_assembly_line` carries it on after a restart.
 """
 
 from __future__ import annotations
 
 import heapq
 import itertools
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol
 
 import numpy as np
@@ -84,3 +86,41 @@ class SimEquipment:
 
     def samples(self, ref: TraceRef) -> np.ndarray:
         return self.line.tool.read_trace(ref)
+
+
+def resume_assembly_line(site, line) -> dict:
+    """Carry a simulated assembly line on from what ``site`` has stored.
+
+    A restarted service builds a fresh line, which would start again at
+    device 1 and shipment 1 and reuse IDs the site already holds. This reads
+    how many runs each station stored and how many board shipments arrived,
+    and tells the line to continue after them. Call it once, after opening
+    the site and before the first ``tick``. Returns what it found.
+    """
+    from mfg_collection import CollectionError
+    cycles = {tool_id: site.collection.run_count(tool_id=tool_id) for tool_id in line.stations}
+    shipments = 0
+    while True:
+        try:
+            site.collection.lot(line.shipment_lot_id(shipments + 1))
+        except CollectionError:
+            break
+        shipments += 1
+    ends = [r.ended_at for tool_id in line.stations
+            for r in site.collection.runs(tool_id=tool_id, limit=1)]
+    at = site.clock()
+    if ends and max(ends) + timedelta(seconds=1) > at:
+        at = max(ends) + timedelta(seconds=1)
+    devices = cycles[next(iter(line.stations))]        # one assembly run per device
+    boards = [len(site.collection.units(lot_id=line.shipment_lot_id(k)))
+              for k in range(1, shipments + 1)]
+    held_at: dict[str, list[int]] = {}
+    for hold in site.holds.all():
+        if hold.tool_id in line.stations:
+            starts = [r.started_at for r in site.collection.runs(tool_id=hold.tool_id)]
+            held_at.setdefault(hold.tool_id, []).append(
+                sum(1 for s in starts if s < hold.placed_at))
+    line.resume(at=at, devices=devices, cycles=cycles, shipments=shipments,
+                shipment_boards=boards, held_at=held_at)
+    return {"at": at, "devices": devices, "cycles": cycles, "shipments": shipments,
+            "shipment_boards": boards, "held_at": held_at}

@@ -32,7 +32,9 @@ or user interface yet
   that runs by itself (`autonomous`) has no lots, so it gets a new
   adjustment at the first dispatch after each run its controller learned
   from, not at every dispatch.
-- **Routes alarms.** Critical SPC or anomaly alarms hold the tool. Anomaly and
+- **Routes alarms.** Critical SPC or anomaly alarms hold the tool, and the
+  hold is passed at once to equipment that has `set_hold` (the release too,
+  once no hold remains on the tool). Anomaly and
   facility warnings and critical alarms open or escalate a ticket. Facility
   alarms never hold a tool.
 - **Survives restarts.** Each module keeps a named log in one SQLite
@@ -65,6 +67,12 @@ site.status()                                # holds, tickets, pending changes, 
 `runtime/tests/test_site.py` is a complete worked example: commissioning,
 controlled production, a sensor fault that holds the tool and opens a ticket,
 a hold release, and a restart.
+
+For the simulated assembly line (`mfg_sim.assembly`), pass its
+`stations` as equipment, send `setup.feed` through `site.ingest_line` as a
+`line_feed` account, and after a restart call
+`resume_assembly_line(site, setup.line)` so serials and tool wear carry on.
+`runtime/tests/test_assembly_site.py` runs a day of it.
 
 ## Connecting real equipment
 

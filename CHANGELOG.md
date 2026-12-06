@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased — Simulated assembly line (2026-12-05)
+
+### Added
+- `mfg_sim.assembly`: a simulated phone line with four stations
+  (`ASSY-01` assembly, `SCR-01` screws, `FCT-01` functional test, `RWK-01`
+  rework), serialized supplier boards with component lots, work orders,
+  defects with rework and retest, and faults (`TorqueShift`,
+  `BadComponentLot`, `FixtureWear`, `FirmwareShift`, `CoaBias`) in the
+  scenarios `quiet` and `demo`. `build_assembly_line`, `SupplierFeed`,
+  `LineTruth`.
+- Runtime: `resume_assembly_line(site, line)` carries the line on after a
+  restart from the stored counts.
+- Service: `equipment.kind = "assembly"` with `scenario`, the line's
+  options and `feed_account`; the loop sends the supplier's data through the
+  line feed before each tick, skips collection in a step where that fails,
+  and logs each shipment's certificate and incoming sample.
+
+### Changed
+- Runtime: a hold is passed to equipment that has `set_hold` when it is
+  placed, and the release once no hold remains on the tool.
+- Runtime: the controller skips retest runs, once each.
+
 ## Unreleased — Control from station test values (2026-12-04)
 
 ### Added

@@ -118,6 +118,15 @@ Without it, a field failure stops being traceable at the board.
   placed on several boards, a failed test reworked to a pass, and a defect
   repaired. Where-used through sub-assemblies and attempt counting work on
   both the in-memory and SQLite stores.
+- 2026-12-05: a simulated eight-hour day on the four-station phone line
+  (PR #15). Tracing a field return by serial reached the faulty component
+  reel; where-used from that reel covered every faulty device that shipped,
+  plus some good ones (rework does not unlink a replaced part, so the list
+  errs on the side of too many). A worn test fixture showed up as a rise in
+  the `boot` fail share, which held the tester and opened a ticket. Lot
+  release rejected the work order built with the wrong firmware, and
+  incoming inspection held the shipment whose certificate was off. Data:
+  `runtime/tests/test_assembly_site.py`.
 - No real line data has been loaded yet.
 
 ## Open questions

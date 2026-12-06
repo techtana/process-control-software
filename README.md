@@ -5,9 +5,9 @@ from stations, process control, detection, quality, maintenance and
 resources, behind one signed-in service, with playbooks for the people who
 run it.
 
-**Status** as of 2026-12-04: every part has a first version and runs end to
-end on simulated equipment, including one simulated assembly station over
-real OPC UA. Nothing has run on a real line yet. **License** proprietary.
+**Status** as of 2026-12-05: every part has a first version and runs end to
+end on simulated equipment: one simulated assembly station over real OPC UA,
+and a simulated four-station phone line with boards from a supplier. Nothing has run on a real line yet. **License** proprietary.
 
 ## Summary
 
@@ -70,7 +70,7 @@ You need Python 3.11 or newer and Git.
    pip install -r requirements-dev.txt
    ```
 
-3. Run every test. All 344 should pass, in about a minute and a half:
+3. Run every test. All 368 should pass, in about a minute and a half:
 
    ```bash
    pytest
@@ -105,7 +105,7 @@ You need Python 3.11 or newer and Git.
 | [`adapters/opcua/`](adapters/opcua/README.md) | `mfg_opcua` | OPC UA station adapter and a simulated station |
 | [`runtime/`](runtime/README.md) | `mfg_runtime` | The site: equipment and every module wired together |
 | [`service/`](service/README.md) | `mfg_service` | Sign-in, API, screens, the loop; Docker files |
-| [`sim/`](sim/README.md) | `mfg_sim` | A simulated tool and line (continuous process) |
+| [`sim/`](sim/README.md) | `mfg_sim` | A simulated tool and line (continuous process), and a simulated phone assembly line |
 | [`playbooks/`](playbooks/README.md) | — | Roles and procedures for the people |
 | `tests/` | — | Rules across the repository |
 | `docs/` | — | Learning page, knowledge base, manuals, design record |
@@ -153,6 +153,9 @@ problems are recorded in the docs:
 - After an anomaly-model refit, 2 of 37 judged runs were flagged in
   simulation, above the design rate
   ([knowledge: fault detection](docs/knowledge/fault-detection.md)).
+- Rework that replaces a part does not unlink the old part, so genealogy
+  over-includes; units in progress when the service stops are not resumed
+  ([plan](docs/design/plans/2026-12-05-simulated-assembly-line.md#left-out)).
 - Control toolkit: the gain-mismatch check reads high under feedback; the
   planner barely uses the data's gap when called directly; the tuning
   verdict depends on units
@@ -169,8 +172,9 @@ problems are recorded in the docs:
 4. ~~Chart station results~~: done 2026-12-04 (PR #13). Test values and
    fail shares per window are charted; a fail-share spike holds the station.
    ~~Control a station from its test values~~: done 2026-12-04 (PR #14).
-5. A simulated assembly line, closed-loop paste printing if relevant, and
-   screens for serial lookup and yield (steps 4 to 6 of the
+5. ~~A simulated assembly line~~: done 2026-12-05 (PR #15). Closed-loop
+   paste printing if relevant, and screens for serial lookup and yield
+   (steps 5 and 6 of the
    [consumer-device plan](docs/design/plans/2026-12-03-consumer-device-assembly.md)).
 6. Run a pilot on one station with the playbooks.
 7. Several writing servers (PostgreSQL) only if the pilot needs it.
@@ -180,6 +184,9 @@ problems are recorded in the docs:
 The most important ones, newest first. The full log is
 [DECISIONS.md](docs/design/DECISIONS.md).
 
+- 2026-12-05: a simulated phone line (assembly, screws, functional test,
+  rework) with supplier boards sent through the line feed; it resumes from
+  stored counts after a restart, and a hold reaches equipment when placed.
 - 2026-12-04: a controller may learn from station test values (mean first
   attempt per run); a self-running station is adjusted once per run learned
   from.

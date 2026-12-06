@@ -223,7 +223,7 @@ flowchart BT
 | `adapters/` | `opcua`: the station adapter and a simulated station |
 | `runtime/` | `Site`, holds, the site lock, the simulated-line adapter |
 | `service/` | The web application, the loop, the `mfg-service` command, Docker files |
-| `sim/` | A simulated continuous-process line used by many tests |
+| `sim/` | A simulated continuous-process line used by many tests, and a simulated phone assembly line (`mfg_sim.assembly`) |
 | `playbooks/` | Procedures for people |
 | `tests/` | Rules across the repository |
 | `docs/` | This page, the knowledge base, manuals, design record |
