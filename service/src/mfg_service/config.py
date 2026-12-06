@@ -49,7 +49,7 @@ class AuthConfig:
 class ServiceConfig:
     site_folder: Path
     master_data: Path | None = None
-    equipment: str = "sim"                  # "sim", "opcua" or "none"
+    equipment: str = "sim"                  # "sim", "assembly", "opcua" or "none"
     stations: tuple[Path, ...] = ()         # OPC UA station mapping files
     sim_seed: int = 0
     sim_options: Mapping[str, Any] = field(default_factory=dict)
@@ -82,9 +82,11 @@ class ServiceConfig:
                 problems.append("auth.issuer must use https://")
         else:
             problems.append(f"auth.mode must be 'oidc' or 'dev', not {a.mode!r}")
-        if self.equipment not in ("sim", "opcua", "none"):
-            problems.append(f"equipment.kind must be 'sim', 'opcua' or 'none', "
+        if self.equipment not in ("sim", "assembly", "opcua", "none"):
+            problems.append(f"equipment.kind must be 'sim', 'assembly', 'opcua' or 'none', "
                             f"not {self.equipment!r}")
+        if self.equipment == "assembly":
+            problems += assembly_problems(self.sim_options, seed=self.sim_seed)
         if self.equipment == "opcua":
             if not self.stations:
                 problems.append("equipment.stations must list at least one mapping file")
@@ -95,6 +97,39 @@ class ServiceConfig:
         if self.master_data is not None and not self.master_data.exists():
             problems.append(f"site.master_data file {self.master_data} does not exist")
         return problems
+
+
+#: Settings of ``[equipment]`` for the simulated assembly line that are not
+#: line options: the account the supplier feed sends board data as.
+ASSEMBLY_SERVICE_OPTIONS = {"feed_account": "ems-feed"}
+
+
+def assembly_problems(options: Mapping[str, Any], *, seed: int = 0) -> list[str]:
+    """Problems with the ``[equipment]`` settings of ``kind = "assembly"``
+    (``seed`` is ``equipment.seed``)."""
+    from mfg_sim.assembly import LINE_OPTIONS, SCENARIOS
+    problems = []
+    known = LINE_OPTIONS | {"scenario"} | set(ASSEMBLY_SERVICE_OPTIONS)
+    unknown = sorted(set(options) - known)
+    if unknown:
+        problems.append(f"equipment settings {unknown} are not assembly line options; "
+                        f"known: {sorted(known)}")
+    scenario = options.get("scenario")
+    if scenario is not None and (not isinstance(scenario, str) or scenario not in SCENARIOS):
+        problems.append(f"equipment.scenario must be one of {sorted(SCENARIOS)}, "
+                        f"not {scenario!r}")
+    account = options.get("feed_account", ASSEMBLY_SERVICE_OPTIONS["feed_account"])
+    if not isinstance(account, str) or not account:
+        problems.append(f"equipment.feed_account must be an account ID, not {account!r}")
+    if not problems:
+        # Build the line once, so wrong values are refused here, not at start.
+        from mfg_sim.assembly import build_assembly_line
+        line_options = {k: v for k, v in options.items() if k not in ASSEMBLY_SERVICE_OPTIONS}
+        try:
+            build_assembly_line(seed=seed, **line_options)
+        except (TypeError, ValueError, OverflowError) as exc:
+            problems.append(f"equipment settings: {exc}")
+    return problems
 
 
 def secret(name: str, env: Mapping[str, str]) -> str:

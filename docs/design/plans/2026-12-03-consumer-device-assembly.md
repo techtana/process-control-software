@@ -55,7 +55,8 @@ those need a small file or database adapter.
    in-process stand-in.
 4. **Simulated assembly line**: serialized boards, an assembly step with
    components, functional test with failures and rework, so every module can
-   be exercised as for the semiconductor-style simulator.
+   be exercised as for the semiconductor-style simulator. *Done 2026-12-05
+   (PR #15): see [the simulated assembly line](2026-12-05-simulated-assembly-line.md).*
 5. **Closed loop for paste printing**: paste inspection results to printer
    offsets, using the existing online controller.
 6. **Screens**: unit lookup by serial (history, tests, defects, components),

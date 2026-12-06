@@ -10,6 +10,11 @@ folder = "/data/site"                 # every log and trace; back this up
 [equipment]
 kind = "sim"                          # "sim" until a real tool adapter exists; "none" for no equipment
 seed = 0
+# A simulated phone assembly line instead (four stations, boards from a supplier):
+# kind = "assembly"
+# scenario = "demo"                   # faults to find: "demo" or "quiet"
+# feed_account = "ems-feed"           # a line_feed account; sends the supplier's board data
+# and dispatch ASSY-01/ASSY-A, SCR-01/SCR-A, FCT-01/FCT-A and RWK-01/RWK-A below.
 
 [loop]
 tick_seconds = 10                     # how often equipment is polled

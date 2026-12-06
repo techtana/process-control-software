@@ -9,6 +9,44 @@ Sources: the spec (`design-requirements-specification.md` §13), `CHANGELOG.md`,
 [`docs/project-closure.md`](../project-closure.md), PR #1, PR #2 and commit
 messages.
 
+## 2026-12-05: simulated assembly line (PR #15)
+
+Plan: [simulated assembly line](plans/2026-12-05-simulated-assembly-line.md).
+
+- **Four stations** (assembly, screws, functional test, rework) in a
+  subpackage of `mfg_sim`. The work order's measurement for lot release comes
+  from functional test, so no audit station. Rejected: a rework bench that is
+  not a tool (its repairs would leave no runs), and a fifth audit station.
+- **Supplier board data arrives through the line feed,** sent by a
+  `line_feed` account, as decided on 2026-12-04, not through a station
+  adapter: on a real line it comes from the supplier, not from a machine.
+- **After a restart the line resumes from stored counts** (runs per station,
+  shipments received), so serials, IDs and tool wear carry on. Rejected:
+  tagging IDs with the start time, which would restart wear and break serial
+  order. Units in progress at the stop are not resumed.
+- **A defect's closure is released by the station that found it,** after
+  the open defect, so the collection never sees a closure first. Rejected:
+  one release order across all stations, which couples them.
+- **A hold reaches equipment as soon as it is placed,** and the release once
+  no hold remains on the tool. Before, a self-running station learned of a
+  hold only at its next dispatch and kept cycling meanwhile.
+- **The controller skips retest runs** (all their results are later
+  attempts) instead of waiting for a first attempt that never comes.
+- **The screwdriver bit is changed every 1,000 cycles by default.** Wear
+  without end would put torque out of any setpoint's reach after about
+  2,200 cycles and stop the line for good.
+- **A work order's release measurement waits for all its devices** (first
+  test, or scrapped before it), not for its last serial, which can arrive
+  early or never.
+- **Rework backs up into assembly** at `rework_buffer` units (50), large
+  enough that one bad work order does not stop the line for hours.
+- **A failed supplier feed stops collection for that step,** so no station
+  record refers to a board the site lacks; a restart sends missing
+  shipments again instead of refusing to start.
+- **Faults come as named scenarios** ("quiet", "demo") in configuration; each
+  fault's real cause is kept in `LineTruth` so tests can check what the site
+  found.
+
 ## 2026-12-04: control from station test values (PR #14)
 
 - **Each output says where it comes from** (`output_sources`: measurement or

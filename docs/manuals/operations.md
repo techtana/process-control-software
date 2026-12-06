@@ -110,6 +110,49 @@ every_seconds = 5        # how often the released recipe and holds are pushed
 are missed. A station that cannot be reached raises one alarm and shows under
 `equipment_down` in `GET /api/v1/status`.
 
+## The simulated assembly line
+
+To try the suite without equipment, the service can run a simulated
+four-station phone line (assembly, screws, functional test, rework) with
+boards from a supplier:
+
+```toml
+[equipment]
+kind = "assembly"
+seed = 0
+scenario = "demo"          # faults to find; "quiet" for none
+feed_account = "ems-feed"  # sends the supplier's board data
+
+[[loop.dispatch]]
+tool = "ASSY-01"
+recipe = "ASSY-A"
+every_seconds = 60
+# and the same for SCR-01/SCR-A, FCT-01/FCT-A, RWK-01/RWK-A
+```
+
+Before it runs:
+
+1. Create a system account `ems-feed` (or the name you set) with the
+   `line_feed` role. Until it exists, no boards arrive and nothing is
+   collected from the stations: the log shows `supplier feed` errors and
+   `GET /healthz` counts them under `errors`.
+2. Release the recipes `ASSY-A` (`press_force`), `SCR-A` (`torque_set`),
+   `FCT-A` and `RWK-A`. A station runs nothing until its recipe is released
+   and dispatched.
+
+Each arriving shipment is written to the log (`board shipment SHP-00001
+arrived ...`) with its certificate value and the ten-board incoming sample.
+A quality engineer enters them under incoming material
+(`POST /api/v1/quality/material-lots` and its `inspect` step); in the `demo`
+scenario the third shipment's certificate is off.
+
+`mfg-service check-config` refuses unknown line options, wrong values and
+unknown scenarios. If the service stops, the line stands still: on start it carries
+on from the stored counts. A stop of more than an hour is skipped rather
+than made up with cycles. Units in progress at the stop are not resumed;
+close their open defects by hand. A work order they belonged to gets no
+release measurement.
+
 ## Test-station and line feed
 
 Test stations and line systems that can export results send them to

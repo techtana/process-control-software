@@ -78,6 +78,7 @@ LOG_NAMES = ("access", "changes", "recipes", "collection", "spc", "alarms", "hol
 #: Runs replayed into a controller when it is attached or re-attached.
 CONTROLLER_REPLAY_RUNS = 500
 _WAITING = object()          # a run's test results have not all arrived yet
+_RETEST = object()           # a retest run: its results are later attempts
 #: Warn when this share of recent anomaly-scored runs could not be judged.
 FDC_UNJUDGED_WARN = 0.25
 
@@ -415,7 +416,25 @@ class Site:
 
     def release_hold(self, actor: str, hold_id: str, *, note: str):
         self.access.check(actor, "release_hold", hold_id)
-        return self.holds.release(hold_id, by=actor, note=note)
+        hold = self.holds.release(hold_id, by=actor, note=note)
+        if not self.holds.active(hold.tool_id):
+            self._tell_hold(hold.tool_id, False)
+        return hold
+
+    def _tell_hold(self, tool_id: str, held: bool) -> None:
+        """Pass a hold (or its release) to equipment that can take one, at once.
+
+        ``process_next`` passes it again before each dispatch, so if the
+        station cannot be reached now it gets the hold then.
+        """
+        eq = self.equipment.get(tool_id)
+        if eq is None or not hasattr(eq, "set_hold"):
+            return
+        try:
+            eq.set_hold(held)
+        except Exception as exc:              # noqa: BLE001 - retried at the next dispatch
+            self.events.append(f"could not pass the {'hold' if held else 'release'} "
+                               f"to {tool_id}: {exc}")
 
     # ----- serialized units -----
 
@@ -791,6 +810,7 @@ class Site:
             hold = self.holds.place(tool, reason=alarm.message, placed_by=alarm.source,
                                     alarm_id=alarm.alarm_id)
             self.events.append(f"{hold.hold_id} placed on {tool} by {alarm.source}")
+            self._tell_hold(tool, True)
         if (alarm.source in self.ticket_sources and tool is not None
                 and alarm.severity is not Severity.INFO):
             ticket = self.tickets.from_alarm(alarm)
@@ -812,6 +832,12 @@ class Site:
             found = self._run_test_value(run, o)
             if found is _WAITING:
                 return
+            if found is _RETEST:
+                # Shows the repair, not the process: skipped once, not at
+                # every result of the run.
+                self._observed.add(run_id)
+                ctrl.skipped.append((run_id, "retest run"))
+                return
             values[o] = found
         incoming = {m.parameter: m.mean for m in self.collection.incoming(run.lot_id)}
         if ctrl.observe_values(run, values, incoming):
@@ -821,16 +847,20 @@ class Site:
         """Mean first-attempt value of one test over a run's units.
 
         ``_WAITING`` until every unit the run names has a first-attempt
-        result for the test; None if none of them has a value (or the run
-        names no units), so the controller skips the run.
+        result for the test; ``_RETEST`` if it is a retest run (its results
+        are later attempts); None if none of them has a value or the run
+        names no units, so the controller skips the run.
         """
         if not run.unit_ids:
             return None
         values = []
         for unit_id in run.unit_ids:
-            firsts = [r for r in self.collection.test_results(unit_id=unit_id,
+            of_run = [r for r in self.collection.test_results(unit_id=unit_id,
                                                               test_name=test_name)
-                      if r.run_id == run.run_id and r.attempt == 1]
+                      if r.run_id == run.run_id]
+            firsts = [r for r in of_run if r.attempt == 1]
+            if of_run and not firsts:
+                return _RETEST
             if not firsts:
                 return _WAITING
             if firsts[-1].value is not None:
@@ -850,7 +880,7 @@ class Site:
             run = self.collection.run(record.run_id) if record.run_id else None
             for alarm in self.spc.observe_test(record, run):
                 self._react(alarm)
-            if run is not None and record.attempt == 1:
+            if run is not None:
                 ctrl = self.controllers.get((run.tool_id, run.recipe_id))
                 if ctrl is not None and record.test_name in ctrl.outputs_from("test_value"):
                     self._feed_controller(ctrl, run.run_id)
